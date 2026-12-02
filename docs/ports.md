@@ -26,6 +26,8 @@ The robot repo's profile says its slot (`ports: {slot: n}`); the registry holds 
 - `may_terminate(cmdline, marker)` is the pure decision: true only if `marker` is exactly one element of
   `cmdline` (argv followed by `KEY=value` env entries). A substring, an empty marker, an empty or non-list
   command line all give False.
+- `listener_pids(port)`, `process_argv(pid)`, `process_environ(pid)` are the `/proc` building blocks (public, so a robot repo with its
+  own stop policy reuses them instead of copying the scan).
 - `python -m robot_body.ports.owner terminate --port P --marker M [--dry-run]` finds the listener through
   `/proc` (Linux only), asks `may_terminate`, then sends SIGTERM. A foreign listener is reported as `refused`
   with exit code 1. A listener whose `/proc` entries are unreadable is treated as foreign.

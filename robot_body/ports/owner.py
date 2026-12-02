@@ -72,22 +72,54 @@ def _read_nul_list(path):
         return []
 
 
+def process_argv(pid):
+    """The command line of a process as a list; [] when unreadable (other user, gone)."""
+    return _read_nul_list("/proc/%d/cmdline" % pid)
+
+
+def process_environ(pid):
+    """The KEY=value entries of a process; [] when unreadable (other user, gone)."""
+    return _read_nul_list("/proc/%d/environ" % pid)
+
+
+def _fd_links(pid):
+    """What each open file of `pid` points to; an fd that closes meanwhile is skipped alone."""
+    fd_dir = "/proc/%d/fd" % pid  # the open files of this process
+    try:
+        names = os.listdir(fd_dir)
+    except OSError:  # not ours to read, or exited meanwhile
+        return []
+    links = []
+    for name in names:
+        try:
+            links.append(os.readlink(fd_dir + "/" + name))
+        except OSError:  # this one closed (the listing's own fd, for the current process)
+            continue
+    return links
+
+
+def listener_pids(port):
+    """(pids, taken): the readable processes that hold a listening socket on `port`, in pid order,
+    and whether anything listens at all (a listener whose owner is hidden gives ([], True))."""
+    inodes = {"socket:[%s]" % inode for inode in _listening_inodes(port)}  # how /proc names them
+    if not inodes:  # nobody listens: the port is free
+        return [], False
+    holders = []
+    for pid in sorted(int(p) for p in os.listdir("/proc") if p.isdigit()):  # stable order
+        if inodes.intersection(_fd_links(pid)):  # this process holds the listening socket
+            holders.append(pid)
+    return holders, True
+
+
 def lookup_listener(port):
     """(pid, argv + env entries) of the listener on `port`; None when nothing listens;
     (None, []) when something listens but its owner cannot be read (other user, root, a proxy)."""
-    inodes = {"socket:[%s]" % inode for inode in _listening_inodes(port)}  # how /proc names them
-    if not inodes:  # nobody listens: the port is free
+    pids, taken = listener_pids(port)
+    if not taken:  # the port is free
         return None
-    for pid in sorted(int(p) for p in os.listdir("/proc") if p.isdigit()):  # stable order
-        try:
-            fd_dir = "/proc/%d/fd" % pid  # the open files of this process
-            links = [os.readlink(fd_dir + "/" + fd) for fd in os.listdir(fd_dir)]
-        except OSError:  # not ours to read, or exited meanwhile
-            continue
-        if inodes.intersection(links):  # this process holds the listening socket
-            argv = _read_nul_list("/proc/%d/cmdline" % pid)
-            return pid, argv + _read_nul_list("/proc/%d/environ" % pid)  # argv, then env entries
-    return None, []  # the port is taken but the owner is hidden: the caller must not say "free"
+    if not pids:  # the port is taken but the owner is hidden: the caller must not say "free"
+        return None, []
+    return pids[0], process_argv(pids[0]) + process_environ(pids[0])  # argv, then env entries
 
 
 def terminate_by_port(port, marker, dry_run=False, lookup=lookup_listener, token=None,
