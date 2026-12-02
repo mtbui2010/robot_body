@@ -2,7 +2,8 @@
 from . import contract
 from .contract import ServiceError
 from .core import ServiceCore
+from .loop import run_loop
 from .ros_port import RosPort
 
 # the doors (ROS, HTTP) live outside this package
-__all__ = ["RosPort", "ServiceCore", "ServiceError", "contract"]
+__all__ = ["RosPort", "ServiceCore", "ServiceError", "contract", "run_loop"]
