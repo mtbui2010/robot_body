@@ -1,16 +1,44 @@
-"""Pure safety rules for the real robot: clip a target, watch for silence. No I/O, no clock of its own."""
+"""Pure safety rules for the real robot: clip a target, watch for silence. No I/O, no own clock."""
 import math
 
 from .base import refusal
+from .errors import BackendError
+
+SOURCED = "sourced"  # the only origin that counts as measured; anything else is treated as assumed
+
+
+def _is_number(value):
+    """True for a finite int or float (a bool is not a limit)."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
 def _limit_value(fact, joint_name, label, allow_assumed):
-    """Return a usable limit number; refuse a missing or (unless allowed) assumed one."""
-    if fact is None or fact.value is None:
-        raise refusal(f"joint {joint_name!r}: no {label} limit in the profile")  # never guess a limit
-    if fact.source == "assumed" and not allow_assumed:
+    """Return a usable limit number; refuse a missing, non-finite or (unless allowed) assumed one."""
+    if fact is None or fact.value is None:  # never guess a limit
+        raise refusal(f"joint {joint_name!r}: no {label} limit in the profile")
+    if not _is_number(fact.value):  # nan or inf would switch the clip off silently
+        raise refusal(f"joint {joint_name!r}: {label} limit {fact.value!r} is not a finite number")
+    if fact.source != SOURCED and not allow_assumed:  # an unknown origin counts as assumed
         raise refusal(f"joint {joint_name!r}: {label} limit is assumed, not sourced")
     return float(fact.value)
+
+
+def check_joint_limits(joint):
+    """Raise BackendError for a joint whose limits are present but unusable (checked at build)."""
+    values = [getattr(getattr(joint, key, None), "value", None) for key in ("lower", "upper")]
+    if None not in values:  # a missing limit is refused later, at command time
+        if not all(_is_number(v) for v in values) or values[0] >= values[1]:
+            raise BackendError(f"joint {joint.name!r}: limits {values} must be finite, lower < upper")
+    for key in ("max_velocity", "max_step"):  # optional or required later; present means usable
+        value = getattr(getattr(joint, key, None), "value", None)
+        if value is not None and not (_is_number(value) and value > 0):
+            raise BackendError(f"joint {joint.name!r}: {key} (velocity or step) {value!r} must be > 0")
+
+
+def check_watchdog_s(watchdog_s):
+    """Raise BackendError unless the watchdog time is a finite positive number."""
+    if not (_is_number(watchdog_s) and watchdog_s > 0):  # nan would make the watchdog never expire
+        raise BackendError(f"watchdog_s must be a finite number > 0, got {watchdog_s!r}")
 
 
 def max_step_for(joint, dt, allow_assumed):
@@ -23,14 +51,18 @@ def max_step_for(joint, dt, allow_assumed):
 
 
 def clip_target(joint, target, last, dt, allow_assumed):
-    """Clip target to the joint position limits, then to `last` +- the step limit."""
+    """Clip target to `last` +- the step limit and to the position limits; the position limit wins."""
     if not math.isfinite(target):
         raise refusal(f"joint {joint.name!r}: non-finite target {target!r}")
+    if not _is_number(last):  # a NaN here would silently switch the step clip off
+        raise refusal(f"joint {joint.name!r}: last position {last!r} is not a finite number")
     lower = _limit_value(joint.lower, joint.name, "lower", allow_assumed)
     upper = _limit_value(joint.upper, joint.name, "upper", allow_assumed)
-    clipped = min(max(target, lower), upper)  # position limits first
     step = max_step_for(joint, dt, allow_assumed)
-    return min(max(clipped, last - step), last + step)  # then the per-command step limit
+    if last < lower - step or last > upper + step:  # too far outside to be pulled back in one step
+        raise refusal(f"joint {joint.name!r}: position {last} is outside the limits [{lower}, {upper}]")
+    stepped = min(max(target, last - step), last + step)  # per-command step limit
+    return min(max(stepped, lower), upper)  # the position limit has the last word
 
 
 class Watchdog:
