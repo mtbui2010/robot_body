@@ -2,7 +2,7 @@
 import sys
 from pathlib import Path
 
-from conftest import Case
+from case_support import Case
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "symbolic"))  # the tiny world lives there
 from tiny_world import TinyWorld  # noqa: E402

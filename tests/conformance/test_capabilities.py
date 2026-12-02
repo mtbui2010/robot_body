@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from conftest import needs
+from case_support import needs
 from robot_body.backend import Refused, Unsupported
 from robot_body.backend.fake import FakeBackend
 
