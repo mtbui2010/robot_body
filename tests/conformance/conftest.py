@@ -8,18 +8,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent))  # let factories_*.py import the helpers
 
 from robot_body.backend.fake import FakeBackend  # noqa: E402
-from simple_profile import make_profile  # noqa: E402
-
-
-class Case:
-    """How to build one backend and the profile/world to load into it."""
-
-    def __init__(self, name, make, world=None, with_camera=False):
-        self.name, self.make, self.world, self.with_camera = name, make, world, with_camera
-
-    def profile(self):
-        """The profile this case loads."""
-        return make_profile(with_camera=self.with_camera)
+from case_support import Case  # noqa: E402  (Case and needs live in case_support.py: conftest names clash)
 
 
 def builtin_cases():
@@ -59,9 +48,3 @@ def loaded(case, fresh):
     profile = case.profile()
     fresh.load_world(profile, case.world)
     return fresh, profile
-
-
-def needs(backend, capability):
-    """Skip a test when the backend lacks a capability (the only allowed skip)."""
-    if capability not in backend.capabilities:
-        pytest.skip(f"needs {capability}")

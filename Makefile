@@ -4,6 +4,8 @@ PY ?= $(if $(wildcard $(HOME)/miniforge3/envs/sym/bin/python),$(HOME)/miniforge3
 RUN_CMD ?=
 RUN_ROOT ?= run
 PID_FILE := $(RUN_ROOT)/.app.pid
+# kernel start time of a pid (field 22 of /proc/PID/stat): tells our process from a later one that reused the pid
+START_STAMP := sh -c 'sed "s/.*) //" /proc/$$1/stat | cut -d" " -f20' --
 .PHONY: install run terminate test ci help
 SHELL := /bin/bash
 .ONESHELL:
@@ -20,12 +22,17 @@ install:
 run: terminate
 	@[ -n "$(RUN_CMD)" ] || { echo "nothing to run yet: set RUN_CMD (env.local.mk or make run RUN_CMD=...)"; exit 0; }
 	mkdir -p $(RUN_ROOT)
-	setsid nohup $(RUN_CMD) > $(RUN_ROOT)/app.log 2>&1 & echo $$! > $(PID_FILE)
-	echo "started pid $$(cat $(PID_FILE)) (log: $(RUN_ROOT)/app.log)"
+	setsid nohup $(RUN_CMD) > $(RUN_ROOT)/app.log 2>&1 &
+	pid=$$!; echo "$$pid $$($(START_STAMP) $$pid)" > $(PID_FILE)
+	echo "started pid $$pid (log: $(RUN_ROOT)/app.log)"
 
 terminate:
 	@if [ ! -f "$(PID_FILE)" ]; then echo "nothing started by this Makefile"; exit 0; fi
-	pid=$$(cat "$(PID_FILE)"); if kill -0 $$pid 2>/dev/null; then kill $$pid; echo "stopped pid $$pid"; fi; rm -f "$(PID_FILE)"
+	read pid stamp < "$(PID_FILE)"
+	if ! kill -0 $$pid 2>/dev/null; then echo "pid $$pid already gone"
+	elif [ "$$($(START_STAMP) $$pid)" != "$$stamp" ]; then echo "pid $$pid is not the process this Makefile started (pid reused): left alone"
+	else kill $$pid; echo "stopped pid $$pid"; fi
+	rm -f "$(PID_FILE)"
 
 # pytest runs every test (the old unittest discover skipped all pytest-style ones silently)
 test:

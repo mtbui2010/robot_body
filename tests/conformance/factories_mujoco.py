@@ -5,7 +5,7 @@ tests in tests/mujoco say so with an explicit skip)."""
 import importlib.util
 from pathlib import Path
 
-from conftest import Case
+from case_support import Case
 
 DEMO_MJCF = Path(__file__).resolve().parents[1] / "fixtures" / "mjcf" / "demo.xml"  # tiny world
 

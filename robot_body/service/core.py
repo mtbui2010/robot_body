@@ -20,16 +20,12 @@ class ServiceCore:
     def tick(self, dt, publish=True):
         """Apply the newest command, advance the sim, publish the state (unless told not to);
         returns seconds moved."""
-        command = self._ros.poll_servo()
-        if command is not None:  # nothing new: the targets of the last command stay
-            targets = servo_targets(self._profile, *command)
-            if targets:
-                self._take_servo(targets)
+        self.apply_command()
         advanced = self._backend.step(dt)  # a fixed-step engine may advance less than dt
         if self._motion is not None:  # goals follow their curve with the time really advanced
             self._advance_goals(advanced)
         if publish:  # the loop publishes at the state rate, not at every physics step
-            self._publish_state()
+            self.publish_state()
         if self._cameras is not None:  # frames follow their own, slower, sim-time grid
             self._cameras.publish_due(self._backend.sim_time())
         return advanced
@@ -39,11 +35,19 @@ class ServiceCore:
         """How many camera feeds were dropped because the backend could not serve them."""
         return 0 if self._cameras is None else self._cameras.errors
 
-    def _take_servo(self, targets):
-        """Hand streamed targets to the backend; a goal on the same joints loses (aborted)."""
-        if self._motion is not None:
-            self._motion.on_servo(targets)  # the policy owns these joints now
-        self._backend.set_joint_targets(targets)
+    def apply_command(self):
+        """Apply the newest servo command (clipped) without stepping; True when one was waiting.
+
+        A host that owns its physics thread calls this when a command arrives."""
+        command = self._ros.poll_servo()
+        if command is None:  # nothing new: the targets of the last command stay
+            return False
+        targets = servo_targets(self._profile, *command)
+        if targets:  # a command of unknown joints only changes nothing
+            if self._motion is not None:
+                self._motion.on_servo(targets)  # the policy owns these joints now: goals abort
+            self._backend.set_joint_targets(targets)
+        return True
 
     def _advance_goals(self, advanced):
         """Move every goal along its curve and command the joints for the next step."""
@@ -51,7 +55,7 @@ class ServiceCore:
         if targets:  # nothing running: leave the targets alone
             self._backend.set_joint_targets(targets)
 
-    def _publish_state(self):
+    def publish_state(self):
         """Send the joint state in profile order, stamped with the sim clock."""
         state = self._backend.joint_state()
         names = self._profile.names()
