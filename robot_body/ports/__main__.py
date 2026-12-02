@@ -12,7 +12,10 @@ def _slot_from_file(path):
     # the slot is the fact value in the profile's ports section
     with open(path, encoding="utf-8") as handle:
         data = yaml.safe_load(handle)
-    return data["name"], data["ports"]["slot"]
+    slot = data["ports"]["slot"]
+    if isinstance(slot, dict):  # a profile fact {value, source, ref}: the slot is its value
+        slot = slot.get("value")
+    return data["name"], slot
 
 
 def cmd_show(args):
