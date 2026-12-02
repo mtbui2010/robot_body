@@ -1,0 +1,4 @@
+# Minimal toy profile: only the ports slot is read by the make fragments (slot 2: API 8021 humble, ROS domain 71).
+name: toy
+ports:
+  slot: 2
