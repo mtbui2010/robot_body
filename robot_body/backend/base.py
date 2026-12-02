@@ -51,6 +51,11 @@ class Backend(ABC):
         if capability not in self.capabilities:
             raise Unsupported(f"backend lacks capability {capability!r}")
 
+    def require_profile_needs(self, profile):
+        """Raise Unsupported when the profile asks for a capability this backend does not declare."""
+        for capability in sorted(getattr(profile, "capabilities", ()) or ()):
+            self.require(capability)  # the profile names what the robot needs from a backend
+
     @abstractmethod
     def joint_state(self) -> dict:
         """{joint name: position} for EVERY profile joint, in profile order."""
@@ -85,7 +90,10 @@ class SimBackend(Backend):
 
     @abstractmethod
     def step(self, dt: float) -> float:
-        """Advance dt seconds; return the simulated seconds advanced."""
+        """Advance about dt seconds; return the simulated seconds REALLY advanced.
+
+        A fixed-step engine advances whole physics steps (it may advance less, or 0), so the caller
+        must use the return value. sim_time() grows by exactly the return value."""
 
     @abstractmethod
     def sim_time(self) -> float:

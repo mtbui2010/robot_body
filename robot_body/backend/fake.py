@@ -2,11 +2,16 @@
 import math
 
 from .base import SimBackend, clip_to_limits, validate_targets, refusal
-from .errors import BackendError, NotLoaded
+from .errors import BackendError, NotLoaded, Unsupported
 
 
 class Frame(bytes):
-    """Raw frame bytes that also carry width and height."""
+    """Raw frame bytes that also carry width, height and the pixel encoding.
+
+    encoding "gray8" = one byte per pixel (test frames). A real camera backend says "rgb8":
+    H*W*3 bytes, the layout robot_agent's CameraFrame uses."""
+
+    encoding = "gray8"
 
     def __new__(cls, data, width, height):
         frame = super().__new__(cls, data)
@@ -17,7 +22,10 @@ class Frame(bytes):
 class FakeBackend(SimBackend):
     """Joints jump to the clipped target at the next step; every call is recorded in `calls`."""
 
-    def __init__(self, with_camera=False):
+    def __init__(self, with_camera=False, fixed_dt=None):
+        if fixed_dt is not None and not (math.isfinite(fixed_dt) and fixed_dt > 0):
+            raise ValueError(f"fixed_dt must be finite and > 0, got {fixed_dt!r}")
+        self._fixed_dt = fixed_dt  # None = any dt; a number = an engine with one physics step size
         self.capabilities = frozenset({"physics", "camera"} if with_camera else {"physics"})
         self.calls = []  # ("load_world" | ("targets", d) | "step" | "reset" | "close")
         self._profile = None
@@ -38,6 +46,7 @@ class FakeBackend(SimBackend):
 
     def load_world(self, profile, world=None):
         self._check_closed()
+        self.require_profile_needs(profile)  # Unsupported when the profile needs more than we offer
         self.calls.append("load_world")
         self._profile = profile
         self._home()
@@ -68,8 +77,9 @@ class FakeBackend(SimBackend):
         self.calls.append("step")
         self._state.update(self._pending)  # ideal joints reach their target
         self._pending = {}
-        self._time += dt
-        return dt
+        advanced = dt if self._fixed_dt is None else round(dt / self._fixed_dt) * self._fixed_dt
+        self._time += advanced  # a fixed-step engine moves whole steps only
+        return advanced
 
     def sim_time(self):
         self._check_ready()
@@ -85,7 +95,10 @@ class FakeBackend(SimBackend):
         self._check_ready()
         for camera in self._profile.cameras:
             if camera.name == name:
-                return self._grid(*camera.size_wh.value)
+                size = camera.size_wh.value
+                if size is None:  # the profile says "unknown": never guess a frame size
+                    raise Unsupported(f"camera {name!r}: size_wh is unknown in the profile")
+                return self._grid(*size)
         raise refusal(f"unknown camera {name!r}")
 
     @staticmethod

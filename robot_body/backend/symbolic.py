@@ -46,6 +46,7 @@ class SymbolicBackend(SimBackend):
         """`world` is a SymbolicWorld or a callable that returns one; joints go to home."""
         if self._closed:
             raise BackendError("backend is closed")
+        self.require_profile_needs(profile)  # Unsupported when the profile needs more than we offer
         if world is None:
             raise refusal("symbolic backend needs a world")
         if inspect.isclass(world) or inspect.isroutine(world):
