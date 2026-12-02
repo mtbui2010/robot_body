@@ -6,6 +6,7 @@ and works without the `mujoco` package; only load_world / step / camera_frame ne
 World: a path to an MJCF file, or a mapping {"mjcf": path, "cameras": {profile name: MJCF name}}.
 With no world the profile's `assets["mjcf"]` is used when it has one (a Fact or a plain path).
 """
+import contextlib
 import math
 from collections.abc import Mapping
 from pathlib import Path
@@ -60,6 +61,9 @@ class MuJoCoBackend(SimBackend):
         self._actuator = {}  # joint name -> index in data.ctrl (only driven joints)
         self._time = 0.0
         self._closed = False
+        self._attached = False  # True when a host program owns the model, the data and the stepping
+        self._lock = contextlib.nullcontext()  # the host's lock (attach), held on access
+        self._on_target = None  # host hook called with the joint names before targets are written
 
     # ----- loading -----
     def load_world(self, profile, world=None):
@@ -75,6 +79,19 @@ class MuJoCoBackend(SimBackend):
         self._camera_names = camera_names
         self._map_joints(mujoco)
         self.reset()
+
+    def attach(self, profile, model, data, lock=None, on_target=None):
+        """Wrap a model and data that a host already steps (its physics thread keeps the clock).
+
+        `lock` is the host's lock (held for every read and write); `on_target(names)` is called
+        before targets are written, so the host can cancel its own trajectories for those joints.
+        step() then advances nothing, and reset() belongs to the host."""
+        self._check_closed()
+        self._model, self._data, self._profile = model, data, profile  # the host owns these
+        self._attached = True  # step and reset no longer own the world
+        self._lock = lock if lock is not None else contextlib.nullcontext()  # no lock: no waiting
+        self._on_target = on_target  # may stay None
+        self._map_joints(_engine())  # the profile and the model must agree on the joints
 
     def _map_joints(self, mujoco):
         """Find each profile joint in the model and the position actuator that drives it."""
@@ -102,7 +119,8 @@ class MuJoCoBackend(SimBackend):
         self._check_ready()
         # profile order; the position of each joint straight from the engine state
         adr = self._qpos_adr  # joint name -> qpos index
-        return {j.name: float(self._data.qpos[adr[j.name]]) for j in self._profile.joints}
+        with self._lock:  # the host's physics thread may be writing
+            return {j.name: float(self._data.qpos[adr[j.name]]) for j in self._profile.joints}
 
     def set_joint_targets(self, targets):
         self._check_ready()
@@ -110,12 +128,26 @@ class MuJoCoBackend(SimBackend):
         undriven = [name for name in clean if name not in self._actuator]
         if undriven:  # a joint with no position actuator cannot be commanded
             raise refusal(f"joints with no position actuator in the mjcf: {undriven}")
-        for name, value in clip_to_limits(self._profile, clean).items():  # profile limits first
-            self._data.ctrl[self._actuator[name]] = value  # the actuator holds it from now on
+        clipped = clip_to_limits(self._profile, clean)  # profile limits first
+        with self._lock:  # one consistent write against the host's physics thread
+            if self._on_target is not None:  # the host drops its own motion for these joints
+                self._on_target(list(clipped))
+            for name, value in clipped.items():  # the actuator holds each value from now on
+                self._data.ctrl[self._actuator[name]] = self._clip_to_ctrl_range(name, value)
+
+    def _clip_to_ctrl_range(self, name, value):
+        """The actuator's own range too, when the engine limits it (the tighter one wins)."""
+        index = self._actuator[name]  # the actuator that drives this joint
+        if not self._model.actuator_ctrllimited[index]:  # no active range: the profile clip stands
+            return value
+        low, high = self._model.actuator_ctrlrange[index]  # the engine's range for this actuator
+        return float(min(max(value, low), high))
 
     # ----- time -----
     def step(self, dt):
         self._check_ready()
+        if self._attached:  # the host steps the engine; asking for time here moves nothing
+            return 0.0
         if not math.isfinite(dt) or dt < 0:  # time never runs backwards
             raise ValueError(f"dt must be finite and >= 0, got {dt!r}")
         physics_dt = float(self._model.opt.timestep)
@@ -129,10 +161,14 @@ class MuJoCoBackend(SimBackend):
 
     def sim_time(self):
         self._check_ready()
+        if self._attached:  # the host's clock is the engine's own
+            return float(self._data.time)
         return self._time
 
     def reset(self):
         self._check_ready()
+        if self._attached:  # the host knows its world (scene, objects, start pose); we do not
+            raise Unsupported("reset: this backend is attached to a host-owned world")
         mujoco = _engine()
         mujoco.mj_resetData(self._model, self._data)  # velocities, forces and time to zero
         for joint in self._profile.joints:  # every profile joint starts at its home position
