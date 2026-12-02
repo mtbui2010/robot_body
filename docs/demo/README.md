@@ -16,7 +16,7 @@ package stays free of them (`tests/test_lint.py` scans only `robot_body/`).
 ## Rerun
 The two models need only `mujoco` 3.17 + EGL + numpy + cv2; the aiworker sim container has them and sees every repo
 under `/aiworker_parent` (read-only; the script writes only under `/tmp`). The demo files must be on that mount.
-1. `docker exec -e MUJOCO_GL=egl aiworker_sim_humble python3 -B /aiworker_parent/robot_body_wt_demo-two-robots/docs/demo/two_robots_demo.py --out /tmp/two_frames`
+1. `docker exec -e MUJOCO_GL=egl aiworker_sim_humble python3 -B /aiworker_parent/robot_body/docs/demo/two_robots_demo.py --out /tmp/two_frames`
 2. `docker cp aiworker_sim_humble:/tmp/two_frames ./frames`
 3. Encode (no ffmpeg on the host: `pip install imageio-ffmpeg` in a venv gives a binary):
    `ffmpeg -framerate 30 -i frames/frame_%05d.png -c:v libx264 -pix_fmt yuv420p -crf 20 two_robots.mp4`

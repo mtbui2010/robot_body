@@ -3,9 +3,9 @@
   "robots": [
     {
       "title": "kcare (11 joints)",
-      "profile": "kcare_robot_wt_robot-body-profile/profile/kcare.yaml",
-      "mjcf": "kcare_sim/sim/mjcf/kcare.xml",
-      "mjcf_dir_for_meshes": "kcare_sim/sim/urdf",
+      "profile": "kcare_robot/profile/kcare.yaml",
+      "mjcf": "kcare_robot/sim/mjcf/kcare.xml",
+      "mjcf_dir_for_meshes": "kcare_robot/sim/urdf",
       "add_floor": true,
       "camera": {"azimuth": 150, "elevation": -12, "distance_x_extent": 1.5, "lookat_offset": [0, 0, 0.25]},
       "lift": {"joint": "lift_joint", "to": 0.45},
@@ -16,7 +16,7 @@
     },
     {
       "title": "aiworker FFW-BG2 (19 joints)",
-      "profile": "aiworker_robot_wt_robot-body-adopt/profile/ffw_bg2.yaml",
+      "profile": "aiworker_robot/profile/ffw_bg2.yaml",
       "mjcf": "aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/scene_ffw_bg2.xml",
       "mjcf_dir_for_meshes": null,
       "add_floor": false,
