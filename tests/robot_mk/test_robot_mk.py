@@ -1,7 +1,7 @@
 """Golden `make -n` tests of mk/robot.mk through the toy robot repo (no docker: DOCKER=echo)."""
 from toy_support import make
 
-NO_LAUNCHER = "real robot: no launcher wired yet (needs robot_body HardwareBackend transport); use SIM=<modes> or make sim"
+NO_LAUNCHER = "real robot: no launcher wired yet (needs robot_body HardwareBackend transport); use SIM=<mujoco|issac|symbolic> or make sim"
 GOALS = ("run", "terminate", "status", "logs")
 
 
