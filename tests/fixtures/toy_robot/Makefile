@@ -10,8 +10,8 @@ SIM_CMD_mujoco = toy-serve --mode mujoco
 SIM_CMD_issac = toy-serve --mode issac
 SIM_OWN_MODES = symbolic
 # REAL_RUN / REAL_TERMINATE / REAL_STATUS / REAL_LOGS are left unset here: a test gives them on the command line
-BODY_DIR ?= $(abspath $(CURDIR)/../../..)
-include $(BODY_DIR)/mk/robot.mk
+ROBOT_BODY_DIR ?= $(abspath $(CURDIR)/../../..)
+include $(ROBOT_BODY_DIR)/mk/robot.mk
 
 # an own mode: the robot repo writes the four targets itself (here: host process, no container)
 run-symbolic terminate-symbolic status-symbolic logs-symbolic:
