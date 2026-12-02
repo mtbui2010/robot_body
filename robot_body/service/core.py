@@ -13,17 +13,25 @@ class ServiceCore:
     def tick(self, dt, publish=True):
         """Apply the newest command, advance the sim, publish the state (unless told not to);
         returns seconds moved."""
-        command = self._ros.poll_servo()
-        if command is not None:  # nothing new: the targets of the last command stay
-            targets = servo_targets(self._profile, *command)
-            if targets:
-                self._backend.set_joint_targets(targets)
+        self.apply_command()
         advanced = self._backend.step(dt)  # a fixed-step engine may advance less than dt
         if publish:  # the loop publishes at the state rate, not at every physics step
-            self._publish_state()
+            self.publish_state()
         return advanced
 
-    def _publish_state(self):
+    def apply_command(self):
+        """Apply the newest servo command (clipped) without stepping; True when one was waiting.
+
+        A host that owns its physics thread calls this when a command arrives."""
+        command = self._ros.poll_servo()
+        if command is None:  # nothing new: the targets of the last command stay
+            return False
+        targets = servo_targets(self._profile, *command)
+        if targets:  # a command of unknown joints only changes nothing
+            self._backend.set_joint_targets(targets)
+        return True
+
+    def publish_state(self):
         """Send the joint state in profile order, stamped with the sim clock."""
         state = self._backend.joint_state()
         names = self._profile.names()
