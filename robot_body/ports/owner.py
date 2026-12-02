@@ -1,13 +1,18 @@
-"""Terminate by port: stop a listener only when it carries OUR marker. Linux (/proc) only."""
+"""Terminate by port: stop a listener only when it carries OUR marker and launch token. Linux only."""
 import argparse
 import os
+import secrets
 import signal
 import sys
 
+LAUNCH_KEY = "ROBOT_BODY_LAUNCH"  # env name of the per-launch secret the start step hands to the sim
 
-def may_terminate(cmdline, marker):
+
+def may_terminate(cmdline, marker, token=None):
     """Pure decision: True only if `marker` is exactly one element of `cmdline`.
     `cmdline` is argv followed by env entries (KEY=value); a marker may be either form.
+    With a `token`, the entry `ROBOT_BODY_LAUNCH=<token>` must be there too: a foreign process that
+    merely inherited the marker (or got it as an argument) does not know the per-launch secret.
     Anything empty, unknown or not a list of str gives False."""
     if not isinstance(marker, str) or not marker:  # no marker: nothing is ours
         return False
@@ -15,7 +20,29 @@ def may_terminate(cmdline, marker):
         return False
     if not all(isinstance(item, str) for item in cmdline):
         return False
+    if token is not None:  # a token was asked for: it must be a real secret and present
+        if not isinstance(token, str) or not token or (LAUNCH_KEY + "=" + token) not in cmdline:
+            return False
     return marker in cmdline  # exact element, never a substring
+
+
+def read_token(path):
+    """The token stored in `path`, or None when the file is missing, unreadable or empty."""
+    try:
+        with open(path, encoding="ascii") as handle:
+            return handle.read().strip() or None
+    except OSError:
+        return None
+
+
+def write_new_token(path):
+    """Write a fresh random token (owner-only file) and return it; one per launch."""
+    token = secrets.token_hex(16)
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)  # the run folder may be new
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)  # private from the start
+    with os.fdopen(descriptor, "w", encoding="ascii") as handle:
+        handle.write(token + "\n")
+    return token
 
 
 def _listening_inodes(port):
@@ -45,7 +72,8 @@ def _read_nul_list(path):
 
 
 def lookup_listener(port):
-    """(pid, argv + env entries) of the process listening on `port`, or None."""
+    """(pid, argv + env entries) of the listener on `port`; None when nothing listens;
+    (None, []) when something listens but its owner cannot be read (other user, root, a proxy)."""
     inodes = {"socket:[%s]" % inode for inode in _listening_inodes(port)}
     if not inodes:
         return None
@@ -57,34 +85,60 @@ def lookup_listener(port):
         if inodes.intersection(links):
             argv = _read_nul_list("/proc/%d/cmdline" % pid)
             return pid, argv + _read_nul_list("/proc/%d/environ" % pid)
-    return None  # listener exists but its owner is not readable: treated as foreign
+    return None, []  # the port is taken but the owner is hidden: the caller must not say "free"
 
 
-def terminate_by_port(port, marker, dry_run=False, lookup=lookup_listener):
+def terminate_by_port(port, marker, dry_run=False, lookup=lookup_listener, token=None, kill=os.kill):
     """Stop the listener on `port` if it is ours; returns a one-line report."""
     found = lookup(port)
     if found is None:
         return "nothing listening"
     pid, cmdline = found
-    if not may_terminate(cmdline, marker):  # foreign process: leave it alone
-        return "refused: pid %d on port %d does not carry marker %s" % (pid, port, marker)
+    if pid is None:  # taken, but we cannot see who holds it: never "free", never "ours"
+        return "unknown owner: port %d is taken by a process this user cannot read" % port
+    if not may_terminate(cmdline, marker, token):  # foreign process: leave it alone
+        what = marker if token is None else marker + " and the launch token"
+        return "refused: pid %d on port %d does not carry %s" % (pid, port, what)
     if dry_run:
         return "would stop pid %d on port %d" % (pid, port)
-    os.kill(pid, signal.SIGTERM)  # polite stop; the caller waits and checks
+    try:
+        kill(pid, signal.SIGTERM)  # polite stop; the caller waits and checks
+    except OSError as err:  # not permitted, or it exited meanwhile
+        return "refused: cannot stop pid %d on port %d (%s)" % (pid, port, err)
     return "stopped pid %d on port %d" % (pid, port)
 
 
+def _terminate_command(args):
+    """`terminate`: print the report; 1 = refused, 3 = port taken by an unreadable owner."""
+    token = None
+    if args.token_file:  # a missing or empty file means no process can be ours
+        token = read_token(args.token_file) or ""
+    report = terminate_by_port(args.port, args.marker, args.dry_run, token=token)
+    print(report)
+    if report.startswith("unknown owner"):
+        return 3  # distinct, so make stops before it starts into a port clash
+    return 1 if report.startswith("refused") else 0
+
+
 def main(argv=None):
-    """Entry used by mk/sim_ctl.mk: `terminate --port N --marker M [--dry-run]`."""
+    """Entry used by mk/sim_ctl.mk: `terminate --port N --marker M [--token-file F] [--dry-run]`,
+    or `newtoken --file F` (prints nothing; the token goes to the file only)."""
     parser = argparse.ArgumentParser(prog="python -m robot_body.ports.owner")
-    parser.add_argument("action", choices=["terminate"])
-    parser.add_argument("--port", type=int, required=True)
-    parser.add_argument("--marker", required=True)
+    parser.add_argument("action", choices=["terminate", "newtoken"])
+    parser.add_argument("--port", type=int)
+    parser.add_argument("--marker")
+    parser.add_argument("--token-file")
+    parser.add_argument("--file")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
-    report = terminate_by_port(args.port, args.marker, args.dry_run)
-    print(report)
-    return 1 if report.startswith("refused") else 0  # a refusal is visible to make
+    if args.action == "newtoken":
+        if not args.file:
+            parser.error("newtoken needs --file")
+        write_new_token(args.file)
+        return 0
+    if args.port is None or not args.marker:
+        parser.error("terminate needs --port and --marker")
+    return _terminate_command(args)
 
 
 if __name__ == "__main__":

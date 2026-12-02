@@ -13,6 +13,10 @@ PORTS := PYTHONPATH=$(BODY_DIR) $(PY) -m robot_body.ports
 RUN_PORT ?= $(shell $(PORTS) show --slot $(SLOT) --distro $(ROS_DISTRO) --field api)
 ROS_DOMAIN ?= $(shell $(PORTS) show --slot $(SLOT) --distro $(ROS_DISTRO) --field ros_domain)
 SIM_MARKER ?= ROBOT_BODY_SIM=$(ROBOT)-$(ROS_DISTRO)
+TERMINATE_PREFIX ?=
+RUN_DIR ?= run
+TOKEN_FILE ?= $(RUN_DIR)/$(ROBOT)-$(ROS_DISTRO).token
+OWNER := PYTHONPATH=$(BODY_DIR) $(PY) -m robot_body.ports.owner
 $(if $(SIM_CONTAINER),,$(error SIM_CONTAINER is not set: the robot repo names its container))
 .PHONY: run terminate ensure start status logs
 
@@ -21,7 +25,7 @@ run: terminate ensure start
 
 terminate:
 	@echo "terminate: port $(RUN_PORT) (only a process with $(SIM_MARKER))"
-	PYTHONPATH=$(BODY_DIR) $(PY) -m robot_body.ports.owner terminate --port $(RUN_PORT) --marker '$(SIM_MARKER)'
+	$(TERMINATE_PREFIX) $(OWNER) terminate --port $(RUN_PORT) --marker '$(SIM_MARKER)' --token-file $(TOKEN_FILE)
 
 ensure:
 	@echo "ensure: container $(SIM_CONTAINER) is running (the robot repo brings it up)"
@@ -30,7 +34,8 @@ ensure:
 start:
 	@echo "start: $(SIM_CMD) in $(SIM_CONTAINER), ROS domain $(ROS_DOMAIN), marker $(SIM_MARKER)"
 	@test -n '$(SIM_CMD)' || { echo "SIM_CMD is not set"; exit 1; }
-	docker exec -d -e '$(SIM_MARKER)' -e ROS_DOMAIN_ID=$(ROS_DOMAIN) $(SIM_CONTAINER) $(SIM_CMD)
+	$(OWNER) newtoken --file $(TOKEN_FILE)
+	docker exec -d -e '$(SIM_MARKER)' -e ROBOT_BODY_LAUNCH=$$(cat $(TOKEN_FILE)) -e ROS_DOMAIN_ID=$(ROS_DOMAIN) $(SIM_CONTAINER) $(SIM_CMD)
 
 status:
 	docker ps --filter name=^$(SIM_CONTAINER)$$ --format '{{.Names}} {{.Status}}'
