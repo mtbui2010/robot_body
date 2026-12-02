@@ -5,10 +5,13 @@ from .contract import ordered, servo_targets
 class ServiceCore:
     """Drives one SimBackend and one RosPort from one RobotProfile."""
 
-    def __init__(self, backend, ros_port, profile):
+    def __init__(self, backend, ros_port, profile, motion=None):
         self._backend = backend  # the simulator (any SimBackend)
         self._ros = ros_port  # the ROS 2 side (a fake in tests)
         self._profile = profile  # joint order, limits and topics come only from here
+        self._motion = motion  # optional MotionManager: the timed goals of the action servers
+        if motion is not None:  # goals start from the real state, so give it one before any goal
+            motion.observe(backend.joint_state())
 
     def tick(self, dt, publish=True):
         """Apply the newest command, advance the sim, publish the state (unless told not to);
@@ -17,11 +20,25 @@ class ServiceCore:
         if command is not None:  # nothing new: the targets of the last command stay
             targets = servo_targets(self._profile, *command)
             if targets:
-                self._backend.set_joint_targets(targets)
+                self._take_servo(targets)
         advanced = self._backend.step(dt)  # a fixed-step engine may advance less than dt
+        if self._motion is not None:  # goals follow their curve with the time really advanced
+            self._advance_goals(advanced)
         if publish:  # the loop publishes at the state rate, not at every physics step
             self._publish_state()
         return advanced
+
+    def _take_servo(self, targets):
+        """Hand streamed targets to the backend; a goal on the same joints loses (aborted)."""
+        if self._motion is not None:
+            self._motion.on_servo(targets)  # the policy owns these joints now
+        self._backend.set_joint_targets(targets)
+
+    def _advance_goals(self, advanced):
+        """Move every goal along its curve and command the joints for the next step."""
+        targets = self._motion.update(advanced, self._backend.joint_state())
+        if targets:  # nothing running: leave the targets alone
+            self._backend.set_joint_targets(targets)
 
     def _publish_state(self):
         """Send the joint state in profile order, stamped with the sim clock."""
