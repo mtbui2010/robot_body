@@ -1,0 +1,122 @@
+"""Backend base classes: Backend (all), SimBackend (sims), HardwareBackend (the real robot).
+
+Units are SI (rad, m, s); a profile is any object shaped like RobotProfile
+(`joints[i].name/.lower.value/.upper.value/.home.value`, `cameras[i].name/.size_wh.value`).
+"""
+import logging
+import math
+from abc import ABC, abstractmethod
+from typing import Mapping
+
+from .errors import Refused, Unsupported
+
+LOG = logging.getLogger("robot_body.backend")  # refusals are logged here, never printed
+
+# The capability vocabulary; a backend may declare only these.
+KNOWN_CAPABILITIES = frozenset({"camera", "physics", "skills", "symbolic_state", "realtime_clock"})
+
+
+def validate_targets(joint_names, targets):
+    """Refuse unknown names and non-finite values; return {name: float}. Changes nothing."""
+    clean = {}
+    for name, value in targets.items():
+        if name not in joint_names:
+            raise refusal(f"unknown joint {name!r}")
+        number = float(value)  # numpy scalars and ints become float
+        if not math.isfinite(number):
+            raise refusal(f"joint {name!r}: non-finite target {value!r}")
+        clean[name] = number
+    return clean
+
+
+def clip_to_limits(profile, targets):
+    """Clip each target to its profile joint limits (the body is the last line of defence)."""
+    by_name = {joint.name: joint for joint in profile.joints}
+    return {name: min(max(value, by_name[name].lower.value), by_name[name].upper.value)
+            for name, value in targets.items()}
+
+
+def refusal(reason):
+    """Log the reason and build the Refused error to raise."""
+    LOG.warning("refused: %s", reason)
+    return Refused(reason)
+
+
+class Backend(ABC):
+    """What every backend offers: state, targets, optional camera, close."""
+
+    capabilities: frozenset = frozenset()  # subclasses declare what they can do
+
+    def require(self, capability):
+        """Raise Unsupported unless this backend declares the capability."""
+        if capability not in self.capabilities:
+            raise Unsupported(f"backend lacks capability {capability!r}")
+
+    @abstractmethod
+    def joint_state(self) -> dict:
+        """{joint name: position} for EVERY profile joint, in profile order."""
+
+    @abstractmethod
+    def set_joint_targets(self, targets: Mapping) -> None:
+        """Apply targets by name; unknown name or non-finite value raises Refused."""
+
+    def camera_frame(self, name):
+        """One camera frame; Unsupported unless the backend has the `camera` capability."""
+        self.require("camera")
+        raise Unsupported(f"camera {name!r}: not implemented by this backend")
+
+    @abstractmethod
+    def close(self) -> None:
+        """Release resources; calling it twice is fine."""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()  # always release, even after an error
+        return False
+
+
+class SimBackend(Backend):
+    """A simulator: it loads a world, advances time by step(dt) and can reset."""
+
+    @abstractmethod
+    def load_world(self, profile, world=None) -> None:
+        """Build the world for the profile; joints start at home, time at 0."""
+
+    @abstractmethod
+    def step(self, dt: float) -> float:
+        """Advance dt seconds; return the simulated seconds advanced."""
+
+    @abstractmethod
+    def sim_time(self) -> float:
+        """Simulated seconds since load_world or reset."""
+
+    @abstractmethod
+    def reset(self) -> None:
+        """Back to the home pose and time 0 in the same world."""
+
+
+class HardwareBackend(Backend):
+    """The real robot: starts disarmed; the safety layer lives in the concrete class."""
+
+    @abstractmethod
+    def connect(self) -> None:
+        """Open the injected transport (never a real link in tests)."""
+
+    @abstractmethod
+    def arm(self) -> None:
+        """Allow commands (refused while estopped)."""
+
+    @abstractmethod
+    def disarm(self) -> None:
+        """Refuse commands again."""
+
+    @abstractmethod
+    def estop(self) -> None:
+        """Disarm at once; latched until an explicit re-arm."""
+
+    @property
+    @abstractmethod
+    def is_armed(self) -> bool:
+        """True while commands are accepted."""
