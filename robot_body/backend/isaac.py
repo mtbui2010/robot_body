@@ -11,6 +11,8 @@ import math
 from . import isaac_gains, isaac_pose
 from .base import SimBackend, clip_to_limits, refusal, validate_targets
 from .errors import BackendError, NotLoaded
+from .fake import Frame  # raw frame bytes that carry width, height and encoding
+from .isaac_camera import CameraMount  # noqa: F401  (re-exported: robot repos import it here)
 
 LOG = logging.getLogger("robot_body.backend.isaac")  # differences and refusals are logged here
 EPS = 1e-9  # float slack when counting whole physics steps
@@ -19,11 +21,14 @@ EPS = 1e-9  # float slack when counting whole physics steps
 class IsaacBackend(SimBackend):
     """Physics from Isaac Lab; time moves in whole physics steps (the real advance is returned)."""
 
-    capabilities = frozenset({"physics"})  # no camera yet: camera_frame raises Unsupported
+    capabilities = frozenset({"physics"})  # plus "camera" per instance when mounts are given
 
-    def __init__(self, urdf, out_dir, headless=True, runtime=None):
+    def __init__(self, urdf, out_dir, headless=True, runtime=None, cameras=None):
         # the world (a URDF path), where the converted USD goes, and whether a window opens
         self._urdf, self._out_dir, self._headless = urdf, out_dir, headless
+        self._cameras = dict(cameras or {})  # {camera name: CameraMount}; none = no camera
+        if self._cameras:  # the capability exists only when something is mounted
+            self.capabilities = frozenset({"physics", "camera"})
         self._runtime = runtime  # None until load_world: the engine is only touched then
         # nothing is loaded, started or closed yet
         self._profile = None
@@ -43,7 +48,10 @@ class IsaacBackend(SimBackend):
             from .isaac_runtime import IsaacLabRuntime
             self._runtime = IsaacLabRuntime()
         if not self._app_started:  # one app per process
-            self._runtime.start_app(self._headless)
+            if self._cameras:  # the renderer must be switched on before the app starts
+                self._runtime.start_app(self._headless, enable_cameras=True)
+            else:  # the plain call, as before cameras existed
+                self._runtime.start_app(self._headless)
             self._app_started = True
         return self._runtime  # the caller that owns the app loop may use it
 
@@ -70,7 +78,10 @@ class IsaacBackend(SimBackend):
         runtime = self.start_app()  # the app must run before the world is built
         urdf = world if world is not None else self._urdf  # the URDF is the world
         pose, groups = self._plan(profile, runtime.read_limits(urdf))
-        runtime.build_world(urdf, self._out_dir, pose, groups)
+        if self._cameras:  # the cameras are spawned with the robot
+            runtime.build_world(urdf, self._out_dir, pose, groups, cameras=self._cameras)
+        else:
+            runtime.build_world(urdf, self._out_dir, pose, groups)
         self._built = True  # the stage exists now, even if a joint check below refuses
         self._require_joints(profile, runtime)
         # loaded: joints at home, time 0
@@ -130,6 +141,21 @@ class IsaacBackend(SimBackend):
         self._owed = max(self._owed - advanced, 0.0)
         self._time += advanced
         return advanced
+
+    def camera_frame(self, name):
+        """One rgb8 frame of a mounted camera (Unsupported without mounts, Refused for a bad name
+        or a frame of the wrong size)."""
+        self.require("camera")  # Unsupported before anything else, even before load_world
+        self._check_ready()
+        if name not in self._cameras:  # only mounted cameras exist in the engine
+            raise refusal(f"unknown camera {name!r}")
+        data, width, height = self._runtime.camera_rgb(name)  # raw bytes from the render
+        if (width, height) != tuple(self._cameras[name].size_wh) or len(data) != width * height * 3:
+            raise refusal(f"camera {name!r}: frame size {width}x{height} ({len(data)} bytes) does "
+                          f"not match the mount")
+        frame = Frame(data, width, height)
+        frame.encoding = "rgb8"  # H*W*3 bytes, the layout robot_agent's CameraFrame uses
+        return frame
 
     def sim_time(self):
         """Simulated seconds since load_world or reset (the sum of what step returned)."""

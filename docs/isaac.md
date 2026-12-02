@@ -36,3 +36,12 @@ from the thread that owns the Isaac app (`robot_body.service.loop`, docs/service
 No Isaac run happened in this repo. `isaac_runtime.py` follows the code of the first robot repo that did run (URDF to USD, implicit PD
 actuators, `sim.reset()`, target hold). `reset()` through `sim.reset()` + `robot.reset()` is new and unproven. The kcare adoption step is
 the first real run; the conformance case `isaac_real` is skipped (no Isaac here, and the suite profile has no URDF).
+
+## Cameras (stage 2b)
+`IsaacBackend(urdf, out_dir, cameras={name: CameraMount(link, pos, quat_xyzw, size_wh, focal_px)})`: the robot repo owns the mount
+values (pose in the ROS optical frame on an articulation link, pixel size, fx/fy); the profile only names the camera and its topic.
+With a mount the backend declares `camera` (the one shared name, `KNOWN_CAPABILITIES`; the owner's "camera_rgb" is this capability
+with rgb8 frames) and `camera_frame(name)` returns H*W*3 rgb8 bytes; without mounts nothing changes. The app is started with
+`enable_cameras=True` only when mounts exist. `isaac_runtime_camera.py` spawns Isaac Lab 3.0 `Camera` sensors (older: `TiledCamera`; the
+`rot` order differs: 3.0 is xyzw) before `sim.reset()` and reads `camera.data.output["rgb"]`. The service core publishes frames through
+`CameraFeed` + `RosPort.publish_image` at `camera_hz` (default 5) of sim time. Principal point offsets are not modelled (centred).

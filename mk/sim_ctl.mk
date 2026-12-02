@@ -7,39 +7,45 @@ SLOT ?= 0
 ROS_DISTRO ?= humble
 SIM_CMD ?=
 LOG_LINES ?= 100
+# CTL_PREFIX: a prefix for the target names (mk/robot.mk uses simctl- so that run/terminate can dispatch real or sim)
+CTL_PREFIX ?=
+# DOCKER: the container tool (tests use echo); SLOT_ARG: how the slot is given to the ports tool (robot.mk can pass --profile FILE)
+DOCKER ?= docker
+SLOT_ARG ?= --slot $(SLOT)
 PY ?= python3
-BODY_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))..)
-PORTS := PYTHONPATH=$(BODY_DIR) $(PY) -m robot_body.ports
-RUN_PORT ?= $(shell $(PORTS) show --slot $(SLOT) --distro $(ROS_DISTRO) --field api)
-ROS_DOMAIN ?= $(shell $(PORTS) show --slot $(SLOT) --distro $(ROS_DISTRO) --field ros_domain)
+# private name: the caller's own BODY_DIR must stay untouched (a robot finds robot_body through ROBOT_BODY_DIR)
+SIM_CTL_BODY_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))..)
+PORTS := PYTHONPATH=$(SIM_CTL_BODY_DIR) $(PY) -m robot_body.ports
+RUN_PORT ?= $(shell $(PORTS) show $(SLOT_ARG) --distro $(ROS_DISTRO) --field api)
+ROS_DOMAIN ?= $(shell $(PORTS) show $(SLOT_ARG) --distro $(ROS_DISTRO) --field ros_domain)
 SIM_MARKER ?= ROBOT_BODY_SIM=$(ROBOT)-$(ROS_DISTRO)
 TERMINATE_PREFIX ?=
 RUN_DIR ?= run
 TOKEN_FILE ?= $(RUN_DIR)/$(ROBOT)-$(ROS_DISTRO).token
-OWNER := env PYTHONPATH=$(BODY_DIR) $(PY) -m robot_body.ports.owner
+OWNER := env PYTHONPATH=$(SIM_CTL_BODY_DIR) $(PY) -m robot_body.ports.owner
 $(if $(SIM_CONTAINER),,$(error SIM_CONTAINER is not set: the robot repo names its container))
-.PHONY: run terminate ensure start status logs
+.PHONY: $(addprefix $(CTL_PREFIX),run terminate ensure start status logs)
 
 # run = terminate (by port, ours only) -> ensure the container is up -> start the sim in it
-run: terminate ensure start
+$(CTL_PREFIX)run: $(CTL_PREFIX)terminate $(CTL_PREFIX)ensure $(CTL_PREFIX)start
 
-terminate:
+$(CTL_PREFIX)terminate:
 	@echo "terminate: port $(RUN_PORT) (only a process with $(SIM_MARKER))"
 	$(TERMINATE_PREFIX) $(OWNER) terminate --port $(RUN_PORT) --marker '$(SIM_MARKER)' --token-file $(TOKEN_FILE)
 
-ensure:
+$(CTL_PREFIX)ensure:
 	@echo "ensure: container $(SIM_CONTAINER) is running (the robot repo brings it up)"
-	docker inspect -f '{{.State.Running}}' $(SIM_CONTAINER) | grep -q true
+	$(DOCKER) inspect -f '{{.State.Running}}' $(SIM_CONTAINER) | grep -q true
 
-start:
+$(CTL_PREFIX)start:
 	@echo "start: $(SIM_CMD) in $(SIM_CONTAINER), ROS domain $(ROS_DOMAIN), marker $(SIM_MARKER)"
 	@test -n '$(SIM_CMD)' || { echo "SIM_CMD is not set"; exit 1; }
 	$(OWNER) newtoken --file $(TOKEN_FILE)
-	docker exec -d -e '$(SIM_MARKER)' -e ROBOT_BODY_LAUNCH=$$(cat $(TOKEN_FILE)) -e ROS_DOMAIN_ID=$(ROS_DOMAIN) $(SIM_CONTAINER) $(SIM_CMD)
+	$(DOCKER) exec -d -e '$(SIM_MARKER)' -e ROBOT_BODY_LAUNCH=$$(cat $(TOKEN_FILE)) -e ROS_DOMAIN_ID=$(ROS_DOMAIN) $(SIM_CONTAINER) $(SIM_CMD)
 
-status:
-	docker ps --filter name=^$(SIM_CONTAINER)$$ --format '{{.Names}} {{.Status}}'
+$(CTL_PREFIX)status:
+	$(DOCKER) ps --filter name=^$(SIM_CONTAINER)$$ --format '{{.Names}} {{.Status}}'
 	@echo "api port $(RUN_PORT), ROS domain $(ROS_DOMAIN)"
 
-logs:
-	docker logs --tail $(LOG_LINES) $(SIM_CONTAINER)
+$(CTL_PREFIX)logs:
+	$(DOCKER) logs --tail $(LOG_LINES) $(SIM_CONTAINER)

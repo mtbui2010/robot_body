@@ -88,3 +88,21 @@ def test_close_closes_the_ros_side_and_the_backend(core):
     service, ros, backend = core
     service.close()
     assert ros.closed and backend.calls[-1] == "close"
+
+
+def test_apply_command_alone_writes_targets_without_stepping_or_publishing(core, kcare):
+    service, ros, backend = core
+    ros.commands.append((["lift_joint"], [0.3]))
+    before = backend.sim_time()
+    assert service.apply_command() is True  # a command was waiting
+    assert backend.sim_time() == before  # nothing stepped: the host owns the physics thread
+    assert ros.published == []  # and nothing was published
+    assert service.apply_command() is False  # the queue is empty now
+
+
+def test_publish_state_alone_sends_the_state_in_profile_order(core, kcare):
+    service, ros, backend = core
+    service.publish_state()
+    names, positions, _ = ros.published[0]
+    assert names == kcare.names()  # the contract order
+    assert positions == list(backend.joint_state().values())

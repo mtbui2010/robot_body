@@ -26,6 +26,8 @@ The robot repo's profile says its slot (`ports: {slot: n}`); the registry holds 
 - `may_terminate(cmdline, marker)` is the pure decision: true only if `marker` is exactly one element of
   `cmdline` (argv followed by `KEY=value` env entries). A substring, an empty marker, an empty or non-list
   command line all give False.
+- `listener_pids(port)`, `process_argv(pid)`, `process_environ(pid)` are the `/proc` building blocks (public, so a robot repo with its
+  own stop policy reuses them instead of copying the scan).
 - `python -m robot_body.ports.owner terminate --port P --marker M [--dry-run]` finds the listener through
   `/proc` (Linux only), asks `may_terminate`, then sends SIGTERM. A foreign listener is reported as `refused`
   with exit code 1. A listener whose `/proc` entries are unreadable is treated as foreign.
@@ -53,5 +55,10 @@ Included or used with `-f` by a robot repo. The robot repo owns the container an
 | `ensure` | check the container runs (it is brought up by the robot repo, not here) |
 | `start` | `docker exec -d` the sim with the marker and the ROS domain |
 | `status` / `logs` | `docker ps` / `docker logs` for `SIM_CONTAINER` |
+
+### `mk/sim_guard.mk` (for a repo whose sim runs a scene script in its container)
+Defines `IS_RUNNING` and `$(call SIM_GUARDED,<action>,<message>)`: run `$(SCENE_CALL) <action>` only when `SIM_CONTAINER`
+runs, else print the message. The robot repo sets `SIM_CONTAINER`, `SCENE_CALL` (and `DOCKER`). aiworker_robot uses it for
+its `terminate-mujoco`, `status-mujoco`, `logs-mujoco` (their `make -n` output is unchanged).
 
 Tests use `make -n` only; nothing is stopped or started. Default API port for kcare-style use: 8001 (humble), 8002 (jazzy).

@@ -20,7 +20,16 @@ def _slot_from_file(path):
 
 def cmd_show(args):
     """Print the ports of one (slot, distro)."""
-    ports = ports_for(args.slot, args.distro)  # ValueError for a bad slot or distro
+    if args.profile:  # the slot is the robot profile's own fact
+        try:
+            slot = _slot_from_file(args.profile)[1]
+        except (KeyError, TypeError):  # no ports.slot in the file
+            raise ValueError("%s has no ports.slot" % args.profile)
+    elif args.slot is not None:
+        slot = args.slot
+    else:
+        raise ValueError("give --slot or --profile")
+    ports = ports_for(slot, args.distro)  # ValueError for a bad slot or distro
     if args.field:  # a single value, for make
         print(getattr(ports, args.field))
     elif args.json:  # sorted keys: the same input gives the same bytes
@@ -52,7 +61,8 @@ def build_parser():
     sub = parser.add_subparsers(dest="command", required=True)
     # show: print the ports of one (slot, distro), or a single field for make
     show = sub.add_parser("show")
-    show.add_argument("--slot", type=int, required=True)
+    show.add_argument("--slot", type=int)
+    show.add_argument("--profile", help="robot profile yaml: its ports.slot replaces --slot")
     show.add_argument("--distro", required=True)
     show.add_argument("--field", choices=["api", "proof", "scene", "ros_domain", "proof_domain"])
     show.add_argument("--json", action="store_true")

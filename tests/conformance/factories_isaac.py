@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from conftest import Case
+from case_support import Case
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "isaac"))  # the fake runtime lives there
 from fake_runtime import FakeRuntime  # noqa: E402

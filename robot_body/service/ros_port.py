@@ -13,5 +13,9 @@ class RosPort(ABC):
     def poll_servo(self):
         """The latest (names, positions) command received, or None when nothing new arrived."""
 
+    def publish_image(self, topic, frame_id, width, height, encoding, data, stamp):
+        """Publish one raw image (`data` bytes in `encoding`, e.g. rgb8) stamped with sim time.
+        Default: drop it (a port without cameras)."""
+
     def close(self):
         """Release the ROS side (default: nothing)."""

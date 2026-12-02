@@ -90,6 +90,10 @@ joints:
     value: 2000
     source: sourced
     ref: kcare_sim/sim/mjcf/kcare.xml:314 (actuator joint1 kp)
+  max_velocity:
+    value: 0.9
+    source: assumed
+    ref: 'kcare_sim/sim/scripts/house_bridge.py:72 (ARM_SPEED, rad/s at velocity_scale 1: the sim motion speed, not a hardware limit)'
 - name: joint2
   kind: revolute
   unit: rad
@@ -109,6 +113,10 @@ joints:
     value: 2000
     source: sourced
     ref: kcare_sim/sim/mjcf/kcare.xml:314 (actuator joint2 kp)
+  max_velocity:
+    value: 0.9
+    source: assumed
+    ref: 'kcare_sim/sim/scripts/house_bridge.py:72 (ARM_SPEED, rad/s at velocity_scale 1: the sim motion speed, not a hardware limit)'
 - name: joint3
   kind: revolute
   unit: rad
@@ -128,6 +136,10 @@ joints:
     value: 1500
     source: sourced
     ref: kcare_sim/sim/mjcf/kcare.xml:314 (actuator joint3 kp)
+  max_velocity:
+    value: 0.9
+    source: assumed
+    ref: 'kcare_sim/sim/scripts/house_bridge.py:72 (ARM_SPEED, rad/s at velocity_scale 1: the sim motion speed, not a hardware limit)'
 - name: joint4
   kind: revolute
   unit: rad
@@ -147,6 +159,10 @@ joints:
     value: 1500
     source: sourced
     ref: kcare_sim/sim/mjcf/kcare.xml:314 (actuator joint4 kp)
+  max_velocity:
+    value: 0.9
+    source: assumed
+    ref: 'kcare_sim/sim/scripts/house_bridge.py:72 (ARM_SPEED, rad/s at velocity_scale 1: the sim motion speed, not a hardware limit)'
 - name: joint5
   kind: revolute
   unit: rad
@@ -166,6 +182,10 @@ joints:
     value: 800
     source: sourced
     ref: kcare_sim/sim/mjcf/kcare.xml:314 (actuator joint5 kp)
+  max_velocity:
+    value: 0.9
+    source: assumed
+    ref: 'kcare_sim/sim/scripts/house_bridge.py:72 (ARM_SPEED, rad/s at velocity_scale 1: the sim motion speed, not a hardware limit)'
 - name: joint6
   kind: revolute
   unit: rad
@@ -185,6 +205,10 @@ joints:
     value: 800
     source: sourced
     ref: kcare_sim/sim/mjcf/kcare.xml:314 (actuator joint6 kp)
+  max_velocity:
+    value: 0.9
+    source: assumed
+    ref: 'kcare_sim/sim/scripts/house_bridge.py:72 (ARM_SPEED, rad/s at velocity_scale 1: the sim motion speed, not a hardware limit)'
 - name: joint7
   kind: revolute
   unit: rad
@@ -204,6 +228,10 @@ joints:
     value: 800
     source: sourced
     ref: kcare_sim/sim/mjcf/kcare.xml:314 (actuator joint7 kp)
+  max_velocity:
+    value: 0.9
+    source: assumed
+    ref: 'kcare_sim/sim/scripts/house_bridge.py:72 (ARM_SPEED, rad/s at velocity_scale 1: the sim motion speed, not a hardware limit)'
 - name: virtual_gripper_joint
   kind: prismatic
   unit: m

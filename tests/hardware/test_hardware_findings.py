@@ -7,7 +7,7 @@ from robot_body.backend.errors import BackendError, NotLoaded, Refused
 from robot_body.backend.hardware import HardwareBackend
 from robot_body.backend.safety import clip_target
 from robot_body.backend.transport import FakeTransport
-from conftest import joint, make_profile
+from hw_support import joint, make_profile
 
 
 def build(joints=None, state=None, watchdog_s=1.0, **profile_args):

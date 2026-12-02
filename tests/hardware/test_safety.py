@@ -5,7 +5,7 @@ from robot_body.backend.errors import BackendError, Refused
 from robot_body.backend.hardware import HardwareBackend
 from robot_body.backend.safety import Watchdog, clip_target
 from robot_body.backend.transport import FakeTransport
-from conftest import joint, make_profile
+from hw_support import joint, make_profile
 
 
 def test_starts_disarmed_and_refuses_commands(hw, transport):
