@@ -1,0 +1,404 @@
+# Test copy. The older aiworker profile says action.dim = 17 (assumed); the MJCF has 19 actuators
+# (head_joint1/2 are the extra two), so this fixture records 19 joints and keeps 17 as a fact.
+name: aiworker
+extends: null
+joints:
+- name: lift_joint
+  kind: prismatic
+  unit: m
+  lower:
+    value: -0.5
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:41
+  upper:
+    value: 0.0
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:41
+  home:
+    value: 0.0
+    source: assumed
+    ref: no keyframe in the MJCF; zero is inside every limit, our neutral guess
+  gain:
+    value: 10000
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:39 (position kp)
+- name: head_joint1
+  kind: revolute
+  unit: rad
+  lower:
+    value: -0.2317
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:49
+  upper:
+    value: 0.6951
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:49
+  home:
+    value: 0.0
+    source: assumed
+    ref: no keyframe in the MJCF; zero is inside every limit, our neutral guess
+  gain:
+    value: 200
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:47 (position kp)
+- name: head_joint2
+  kind: revolute
+  unit: rad
+  lower:
+    value: -0.35
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:52
+  upper:
+    value: 0.35
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:52
+  home:
+    value: 0.0
+    source: assumed
+    ref: no keyframe in the MJCF; zero is inside every limit, our neutral guess
+  gain:
+    value: 200
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:47 (position kp)
+- name: arm_l_joint1
+  kind: revolute
+  unit: rad
+  lower:
+    value: -3.14
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:60
+  upper:
+    value: 3.14
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:60
+  home:
+    value: 0.0
+    source: assumed
+    ref: no keyframe in the MJCF; zero is inside every limit, our neutral guess
+  gain:
+    value: 600
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:58 (position kp)
+- name: arm_l_joint2
+  kind: revolute
+  unit: rad
+  lower:
+    value: 0.0
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:63
+  upper:
+    value: 3.14
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:63
+  home:
+    value: 0.0
+    source: assumed
+    ref: no keyframe in the MJCF; zero is inside every limit, our neutral guess
+  gain:
+    value: 600
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:58 (position kp)
+- name: arm_l_joint3
+  kind: revolute
+  unit: rad
+  lower:
+    value: -3.14
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:77
+  upper:
+    value: 3.14
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:77
+  home:
+    value: 0.0
+    source: assumed
+    ref: no keyframe in the MJCF; zero is inside every limit, our neutral guess
+  gain:
+    value: 600
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:75 (position kp)
+- name: arm_l_joint4
+  kind: revolute
+  unit: rad
+  lower:
+    value: -2.9361
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:80
+  upper:
+    value: 1.0786
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:80
+  home:
+    value: 0.0
+    source: assumed
+    ref: no keyframe in the MJCF; zero is inside every limit, our neutral guess
+  gain:
+    value: 600
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:75 (position kp)
+- name: arm_l_joint5
+  kind: revolute
+  unit: rad
+  lower:
+    value: -3.14
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:83
+  upper:
+    value: 3.14
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:83
+  home:
+    value: 0.0
+    source: assumed
+    ref: no keyframe in the MJCF; zero is inside every limit, our neutral guess
+  gain:
+    value: 600
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:75 (position kp)
+- name: arm_l_joint6
+  kind: revolute
+  unit: rad
+  lower:
+    value: -1.57
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:86
+  upper:
+    value: 1.57
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:86
+  home:
+    value: 0.0
+    source: assumed
+    ref: no keyframe in the MJCF; zero is inside every limit, our neutral guess
+  gain:
+    value: 600
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:75 (position kp)
+- name: arm_l_joint7
+  kind: revolute
+  unit: rad
+  lower:
+    value: -1.8201
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:106
+  upper:
+    value: 1.5804
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:106
+  home:
+    value: 0.0
+    source: assumed
+    ref: no keyframe in the MJCF; zero is inside every limit, our neutral guess
+  gain:
+    value: 200
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:104 (position kp)
+- name: gripper_l_joint1
+  kind: revolute
+  unit: rad
+  lower:
+    value: 0.0
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:117
+  upper:
+    value: 1.1
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:117
+  home:
+    value: 0.0
+    source: assumed
+    ref: no keyframe in the MJCF; zero is inside every limit, our neutral guess
+  gain:
+    value: 50
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:115 (position kp)
+- name: arm_r_joint1
+  kind: revolute
+  unit: rad
+  lower:
+    value: -3.14
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:66
+  upper:
+    value: 3.14
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:66
+  home:
+    value: 0.0
+    source: assumed
+    ref: no keyframe in the MJCF; zero is inside every limit, our neutral guess
+  gain:
+    value: 600
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:58 (position kp)
+- name: arm_r_joint2
+  kind: revolute
+  unit: rad
+  lower:
+    value: -3.14
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:69
+  upper:
+    value: 0.0
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:69
+  home:
+    value: 0.0
+    source: assumed
+    ref: no keyframe in the MJCF; zero is inside every limit, our neutral guess
+  gain:
+    value: 600
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:58 (position kp)
+- name: arm_r_joint3
+  kind: revolute
+  unit: rad
+  lower:
+    value: -3.14
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:89
+  upper:
+    value: 3.14
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:89
+  home:
+    value: 0.0
+    source: assumed
+    ref: no keyframe in the MJCF; zero is inside every limit, our neutral guess
+  gain:
+    value: 600
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:75 (position kp)
+- name: arm_r_joint4
+  kind: revolute
+  unit: rad
+  lower:
+    value: -2.9361
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:92
+  upper:
+    value: 1.0786
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:92
+  home:
+    value: 0.0
+    source: assumed
+    ref: no keyframe in the MJCF; zero is inside every limit, our neutral guess
+  gain:
+    value: 600
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:75 (position kp)
+- name: arm_r_joint5
+  kind: revolute
+  unit: rad
+  lower:
+    value: -3.14
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:95
+  upper:
+    value: 3.14
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:95
+  home:
+    value: 0.0
+    source: assumed
+    ref: no keyframe in the MJCF; zero is inside every limit, our neutral guess
+  gain:
+    value: 600
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:75 (position kp)
+- name: arm_r_joint6
+  kind: revolute
+  unit: rad
+  lower:
+    value: -1.57
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:98
+  upper:
+    value: 1.57
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:98
+  home:
+    value: 0.0
+    source: assumed
+    ref: no keyframe in the MJCF; zero is inside every limit, our neutral guess
+  gain:
+    value: 600
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:75 (position kp)
+- name: arm_r_joint7
+  kind: revolute
+  unit: rad
+  lower:
+    value: -1.5804
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:109
+  upper:
+    value: 1.8201
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:109
+  home:
+    value: 0.0
+    source: assumed
+    ref: no keyframe in the MJCF; zero is inside every limit, our neutral guess
+  gain:
+    value: 200
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:104 (position kp)
+- name: gripper_r_joint1
+  kind: revolute
+  unit: rad
+  lower:
+    value: 0.0
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:117
+  upper:
+    value: 1.1
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:117
+  home:
+    value: 0.0
+    source: assumed
+    ref: no keyframe in the MJCF; zero is inside every limit, our neutral guess
+  gain:
+    value: 50
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:115 (position kp)
+poses: {}
+cameras:
+- name: head
+  topic:
+    value: null
+    source: assumed
+    ref: real ROS topic not in our documents (aiworker_robot/profile/ffw_bg2.yaml)
+  size_wh:
+    value: null
+    source: assumed
+    ref: resolution not in our documents
+contract:
+  ros_profiles:
+    value:
+    - humble
+    - jazzy
+    source: assumed
+    ref: robot_agent connect/ros/profiles/{humble,jazzy}.yaml (by name)
+  joint_states_topic:
+    value: null
+    source: assumed
+    ref: real ROS topic not in our documents
+  action_dim:
+    value: 19
+    source: sourced
+    ref: aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/ffw_bg2.xml:325-348 (19 position actuators)
+  action_dim_in_older_profile:
+    value: 17
+    source: assumed
+    ref: aiworker_robot/profile/ffw_bg2.yaml action.dim (assumed there, 2 arms x 7 + 2 grippers + 1 lift; the MJCF
+      has 19 actuators with head_joint1/2)
+ports:
+  slot:
+    value: 1
+    source: sourced
+    ref: 'robot_body BRIEF.md ports formula (owner, 2026-12-02): this robot is slot 1'
+capabilities:
+- camera
