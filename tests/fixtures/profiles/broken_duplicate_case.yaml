@@ -1,0 +1,18 @@
+# Broken on purpose: two joints whose names differ only by case; the checker must reject it.
+name: broken
+extends: null
+joints:
+- name: joint1
+  kind: revolute
+  unit: rad
+  lower: {value: -1, source: sourced, ref: tests/fixtures/profiles (test data)}
+  upper: {value: 1, source: sourced, ref: tests/fixtures/profiles (test data)}
+  home: {value: 0.0, source: sourced, ref: tests/fixtures/profiles (test data)}
+  max_velocity: {value: 1, source: sourced, ref: tests/fixtures/profiles (test data)}
+- name: Joint1
+  kind: revolute
+  unit: rad
+  lower: {value: -1, source: sourced, ref: tests/fixtures/profiles (test data)}
+  upper: {value: 1, source: sourced, ref: tests/fixtures/profiles (test data)}
+  home: {value: 0.0, source: sourced, ref: tests/fixtures/profiles (test data)}
+  max_velocity: {value: 1, source: sourced, ref: tests/fixtures/profiles (test data)}
