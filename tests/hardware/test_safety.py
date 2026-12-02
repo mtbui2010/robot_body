@@ -17,6 +17,7 @@ def test_starts_disarmed_and_refuses_commands(hw, transport):
 
 def test_armed_command_is_sent(hw, transport):
     hw.arm()
+    transport.advance(0.5)  # time since arming allows 0.5 rad at 1 rad/s
     hw.set_joint_targets({"j1": 0.1})
     assert transport.sent[-1]["j1"] == pytest.approx(0.1)
 
