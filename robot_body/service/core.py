@@ -1,15 +1,19 @@
 """ServiceCore: one loop step shared by every sim: command in, clip, step, state out."""
+from .camera import DEFAULT_CAMERA_HZ, CameraPublisher
 from .contract import ordered, servo_targets
 
 
 class ServiceCore:
     """Drives one SimBackend and one RosPort from one RobotProfile."""
 
-    def __init__(self, backend, ros_port, profile, motion=None):
+    def __init__(self, backend, ros_port, profile, motion=None, cameras=None,
+                 camera_hz=DEFAULT_CAMERA_HZ):
         self._backend = backend  # the simulator (any SimBackend)
         self._ros = ros_port  # the ROS 2 side (a fake in tests)
         self._profile = profile  # joint order, limits and topics come only from here
         self._motion = motion  # optional MotionManager: the timed goals of the action servers
+        # optional camera feeds, published at camera_hz of sim time
+        self._cameras = CameraPublisher(backend, ros_port, cameras, camera_hz) if cameras else None
         if motion is not None:  # goals start from the real state, so give it one before any goal
             motion.observe(backend.joint_state())
 
@@ -26,7 +30,14 @@ class ServiceCore:
             self._advance_goals(advanced)
         if publish:  # the loop publishes at the state rate, not at every physics step
             self._publish_state()
+        if self._cameras is not None:  # frames follow their own, slower, sim-time grid
+            self._cameras.publish_due(self._backend.sim_time())
         return advanced
+
+    @property
+    def camera_errors(self):
+        """How many camera feeds were dropped because the backend could not serve them."""
+        return 0 if self._cameras is None else self._cameras.errors
 
     def _take_servo(self, targets):
         """Hand streamed targets to the backend; a goal on the same joints loses (aborted)."""

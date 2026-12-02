@@ -27,16 +27,21 @@ class IsaacLabRuntime:
         self.extensions = tuple(extensions)  # Kit extensions to switch on after the app starts
         # everything the engine owns is created later, by start_app and build_world
         self.prefix = self.app = self.sim = self.robot = self.target = None
+        self.cameras = {}  # {name: Camera} once build_world got mounts
 
-    def start_app(self, headless):
-        """Docs 'Launching the simulator' (AppLauncher): must run before any other Isaac import."""
+    def start_app(self, headless, enable_cameras=False):
+        """Docs 'Launching the simulator' (AppLauncher): must run before any other Isaac import.
+        Cameras need the renderer switched on at launch (`enable_cameras`)."""
+        launch = {"headless": headless}  # only the options this call needs
+        if enable_cameras:  # the default launch keeps the lighter no-render path
+            launch["enable_cameras"] = True
         for prefix in PREFIXES:
             try:
                 app_module = importlib.import_module(prefix + ".app")
             except ImportError:
                 continue  # try the older prefix
             # the app is started once; its loop belongs to the caller
-            self.prefix, self.app = prefix, app_module.AppLauncher(headless=headless).app
+            self.prefix, self.app = prefix, app_module.AppLauncher(**launch).app
             break
         else:
             names = ", ".join(p + ".app" for p in PREFIXES)
@@ -50,9 +55,9 @@ class IsaacLabRuntime:
         """{joint: (lower, upper)} of the URDF (pure python)."""
         return urdf_limits(urdf)  # no engine needed for this
 
-    def build_world(self, urdf, out_dir, home, groups):
+    def build_world(self, urdf, out_dir, home, groups, cameras=None):
         """Convert the URDF to USD, spawn it with the default pose `home` and the actuator
-        `groups`, hold home."""
+        `groups`, hold home. `cameras` ({name: CameraMount}) are spawned on their links."""
         usd = self._convert(Path(urdf), Path(out_dir) / "usd")
         # the Isaac Lab modules exist only after the app started
         sim_utils = importlib.import_module(self.prefix + ".sim")
@@ -70,8 +75,16 @@ class IsaacLabRuntime:
         spawn = sim_utils.UsdFileCfg(usd_path=usd)  # the converted robot file
         self.robot = assets.Articulation(assets.ArticulationCfg(
             prim_path=PRIM_PATH, spawn=spawn, init_state=init, actuators=implicit))
+        if cameras:  # sensors must exist before sim.reset() so it initialises them
+            from .isaac_runtime_camera import spawn_cameras
+            self.cameras = spawn_cameras(self.prefix, PRIM_PATH, cameras)
         self.sim.reset()  # builds the physics views; the articulation exists after this
         self._reset_target()  # PD target = home pose until commanded (the target is 0 otherwise)
+
+    def camera_rgb(self, name):
+        """(rgb bytes, width, height) of a camera spawned by build_world."""
+        from .isaac_runtime_camera import read_rgb
+        return read_rgb(self.cameras[name], self.sim.get_physics_dt())
 
     def _convert(self, urdf, usd_dir):
         """Docs 'Importing a New Asset' (UrdfConverter): URDF to a fixed-base USD."""

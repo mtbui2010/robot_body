@@ -56,3 +56,26 @@ class FakeRuntime:
     def close(self):
         self.calls.append(("close", None))
         self.running = False
+
+
+class FakeCameraRuntime(FakeRuntime):
+    """The same fake plus the camera calls IsaacLabRuntime has when cameras are mounted."""
+
+    def __init__(self, names, urdf_limits=None, physics_dt=PHYSICS_DT):
+        super().__init__(names, urdf_limits, physics_dt)
+        self.mounts = {}  # camera name -> CameraMount handed to build_world
+        self.frame_bytes = None  # set to force a frame of another size
+
+    def start_app(self, headless, enable_cameras=False):
+        self.calls.append(("start_app", (headless, enable_cameras)))  # cameras need the renderer on
+
+    def build_world(self, urdf, out_dir, home, groups, cameras=None):
+        super().build_world(urdf, out_dir, home, groups)
+        self.mounts = dict(cameras or {})
+        self.calls[-1][1]["cameras"] = dict(self.mounts)  # recorded beside home and groups
+
+    def camera_rgb(self, name):
+        """(rgb bytes, width, height) of the named camera: a non-zero pattern."""
+        width, height = self.mounts[name].size_wh
+        data = self.frame_bytes or bytes((i % 250) + 1 for i in range(width * height * 3))
+        return data, width, height
