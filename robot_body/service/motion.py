@@ -116,6 +116,8 @@ class MotionManager:
         """{joint: speed} = max_velocity * scale; GoalRefused when a joint has no max_velocity."""
         if not (math.isfinite(scale) and scale > 0):  # the caller resolves "0 = default" first
             raise GoalRefused(f"speed scale must be > 0, got {scale!r}")
+        if scale > 1.0:  # the profile max_velocity is a cap: the body never exceeds it
+            raise GoalRefused(f"speed scale must be <= 1 (max_velocity is the cap), got {scale!r}")
         speeds = {}
         for name in joints:
             fact = self._profile.joint(name).max_velocity

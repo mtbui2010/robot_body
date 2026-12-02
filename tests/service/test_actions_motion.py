@@ -221,3 +221,16 @@ def test_actions_runner_result_of_a_refused_goal_is_a_failure_with_the_reason(pr
     result = runner.refuse("head_move", "wrong number of values")
     assert not result.success and result.status == "aborted" and "wrong number" in result.message
     assert len(result.final) == 2  # even a refusal reports where the joints are
+
+
+@pytest.mark.parametrize("scale", [1.01, 100.0, 1e6])
+def test_actions_speed_scale_above_one_is_refused_so_the_profile_speed_is_a_cap(profile, scale):
+    _, manager, _, _ = build(profile)
+    with pytest.raises(GoalRefused, match="scale"):
+        manager.submit(["joint1"], [0.5], scale=scale)
+
+
+def test_actions_speed_scale_of_exactly_one_is_the_profile_maximum(profile):
+    _, manager, _, _ = build(profile)
+    goal = manager.submit(["joint1"], [0.5], scale=1.0)  # the limit itself is allowed
+    assert goal.duration >= 0.0
