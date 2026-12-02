@@ -1,8 +1,8 @@
 import unittest
 
-import robot_base
+import robot_body
 
 
 class Smoke(unittest.TestCase):
     def test_imports(self):
-        self.assertEqual(robot_base.__name__, 'robot_base')
+        self.assertEqual(robot_body.__name__, 'robot_body')
