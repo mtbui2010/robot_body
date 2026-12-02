@@ -274,6 +274,10 @@ contract:
     value: /sim/arm_servo
     source: sourced
     ref: kcare_sim/sim/scripts/house_bridge.py:20
+  state_hz:
+    value: 30
+    source: sourced
+    ref: kcare_sim/sim/scripts/house_bridge.py:717 (create_timer(1 / 30, pub_state))
 ports:
   slot:
     value: 0

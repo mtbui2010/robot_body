@@ -1,10 +1,10 @@
-# make install | make run (includes make terminate) | make terminate | make test
+# make install | make run (includes make terminate) | make terminate | make test | make ci
 -include env.local.mk
-PY ?= python3
+PY ?= $(if $(wildcard $(HOME)/miniforge3/envs/sym/bin/python),$(HOME)/miniforge3/envs/sym/bin/python,python3)
 RUN_CMD ?=
 RUN_ROOT ?= run
 PID_FILE := $(RUN_ROOT)/.app.pid
-.PHONY: install run terminate test help
+.PHONY: install run terminate test ci help
 SHELL := /bin/bash
 .ONESHELL:
 
@@ -27,5 +27,10 @@ terminate:
 	@if [ ! -f "$(PID_FILE)" ]; then echo "nothing started by this Makefile"; exit 0; fi
 	pid=$$(cat "$(PID_FILE)"); if kill -0 $$pid 2>/dev/null; then kill $$pid; echo "stopped pid $$pid"; fi; rm -f "$(PID_FILE)"
 
+# pytest runs every test (the old unittest discover skipped all pytest-style ones silently)
 test:
-	python3 -B -m unittest discover -s tests -v
+	@$(PY) -c "import pytest" || { echo "pytest is missing for $(PY): set PY=<python with pytest>"; exit 1; }
+	$(PY) -B -m pytest -q -p no:cacheprovider tests
+
+# ci = what must be green before a change is done
+ci: test
