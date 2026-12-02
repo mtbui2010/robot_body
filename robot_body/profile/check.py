@@ -27,14 +27,29 @@ def check_profile(profile: RobotProfile) -> list[str]:
     return reasons
 
 
-def _duplicate_names(profile: RobotProfile) -> list[str]:
-    """One reason per joint name that appears more than once."""
+def _same_name(name) -> str:
+    """The comparison form of a name: case and surrounding spaces do not make a new name."""
+    return str(name).strip().casefold()
+
+
+def _repeats(owner: str, names) -> list[str]:
+    """One reason per name that repeats an earlier one (ignoring case and surrounding space)."""
     seen: set[str] = set()
     out: list[str] = []
-    for name in profile.names():  # contract order, so the reasons keep a stable order
-        if name in seen:
-            out.append(f"joint {name}: duplicate name")
-        seen.add(name)
+    for name in names:  # given order, so the reasons keep a stable order
+        if _same_name(name) in seen:
+            out.append(f"{owner} {name!r}: duplicate name (case and spaces ignored)")
+        seen.add(_same_name(name))
+    return out
+
+
+def _duplicate_names(profile: RobotProfile) -> list[str]:
+    """Duplicate names among joints, cameras, poses and the joints inside each pose."""
+    out = _repeats("joint", profile.names())
+    out += _repeats("camera", [cam.name for cam in profile.cameras])
+    out += _repeats("pose", list(profile.poses))
+    for pose_name, pose in profile.poses.items():  # the same joint twice in one pose
+        out += _repeats(f"pose {pose_name}: joint", list(pose))
     return out
 
 

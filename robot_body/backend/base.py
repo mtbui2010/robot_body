@@ -5,6 +5,7 @@ Units are SI (rad, m, s); a profile is any object shaped like RobotProfile
 """
 import logging
 import math
+import numbers
 from abc import ABC, abstractmethod
 from typing import Mapping
 
@@ -15,12 +16,26 @@ LOG = logging.getLogger("robot_body.backend")  # refusals are logged here, never
 from ..capabilities import KNOWN_CAPABILITIES  # noqa: E402,F401  (one vocabulary, re-exported)
 
 
+def _is_real_number(value):
+    """True for an int or float (numpy scalars too); never a bool, str, None or container."""
+    return isinstance(value, numbers.Real) and not isinstance(value, bool)
+
+
 def validate_targets(joint_names, targets):
-    """Refuse unknown names and non-finite values; return {name: float}. Changes nothing."""
+    """Refuse a non-dict, an empty dict, unknown names and non-finite or non-number values.
+
+    Returns {name: float}. Nothing is coerced: a str such as '0.1' or a bool is refused.
+    """
+    if not isinstance(targets, Mapping):  # None, list, str, number: no raw TypeError later
+        raise refusal(f"targets must be a dict of name to number, got {type(targets).__name__}")
+    if not targets:  # an empty command is not a command (and never a sign of life)
+        raise refusal("empty command: no joint targets given")
     clean = {}  # validated copy; the caller's dict is never touched
     for name, value in targets.items():
         if name not in joint_names:  # a typo must not silently do nothing
             raise refusal(f"unknown joint {name!r}")
+        if not _is_real_number(value):  # str, bool, None, dict, list are never coerced
+            raise refusal(f"joint {name!r}: target must be a real number, got {value!r}")
         number = float(value)  # numpy scalars and ints become float
         if not math.isfinite(number):  # nan/inf would poison every later clip
             raise refusal(f"joint {name!r}: non-finite target {value!r}")

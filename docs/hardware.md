@@ -25,9 +25,16 @@ ROS, a network or a serial port; a lint test (`tests/hardware/test_no_link.py`) 
 - `estop()`, `disarm()` and `close()` (while armed) also SEND a hold: the last read positions go to the transport, so
   the robot is told to stop where it is. If no position was ever read there is nothing to hold and nothing is sent: the
   real transport must then stop the robot on its own (see "Real transport must").
-- The step limit is measured from the position the robot REALLY holds: `arm()` reads the state first, and a watchdog hold,
-  estop, disarm or close reset the reference to the last read state. A target that was commanded but never reached
-  cannot let the first command after re-arming move further than `max_velocity * dt`.
+- The step limit is measured from the REAL CURRENT position: every command reads the state from the transport and uses
+  that position (never the last command). Real 0.2, last command 0.5, dt 0.5, velocity 1.0, target 9.0 sends 0.7
+  (`real + velocity * dt`, then the position limit). If no fresh state is available (silent robot, stale stamp, joint
+  missing) the command is refused with reason "no state"; the position is never guessed from the last command.
+- Only a VALID, accepted, non-empty command feeds the watchdog (and a clean, fresh state read by `arm()`/`joint_state()`).
+  A refused command, an empty `{}` and the state read made inside a command never do, so a stream of bad commands
+  cannot keep the robot alive.
+- Values must be real finite numbers (`validate_targets` in `base.py`, shared by every backend): a `str` (even `'0.1'`),
+  a `bool`, `None`, a dict or list value, a non-dict `targets` or an empty dict is refused with `Refused(reason)`, never
+  coerced, never a raw `TypeError`; nothing is sent.
 - A reading that is not a finite number is dropped (and logged), never trusted and never fed to the watchdog.
 - The profile is re-validated when the backend is built (`BackendError`): finite limits with lower < upper, positive
   velocity/step limits, `watchdog_s` finite and > 0. A limit whose source is not exactly `sourced` counts as assumed.

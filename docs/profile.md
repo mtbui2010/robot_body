@@ -26,7 +26,7 @@ allow_assumed_limits: false   # the real-robot backend refuses assumed limits un
 Units are SI: `rad` for `revolute`, `m` for `prismatic` (anything else is rejected).
 
 ## Rules (check_profile)
-Rejects: duplicate joint names; lower >= upper; home outside limits; a pose naming an unknown joint or leaving the limits;
+Rejects: duplicate joint, camera, pose or in-pose joint names (case and surrounding spaces ignored: `joint1` = `Joint1 `); lower >= upper; home outside limits; a pose naming an unknown joint or leaving the limits;
 a fact without `source`, with an unknown source, or without ref/note; unknown unit or kind; kind/unit mismatch;
 a non-finite number; a non-positive max_velocity/max_step; a profile without joints; a capability name that is not in
 `robot_body/capabilities.py`. `load_profile` raises `ProfileError` with ALL reasons. Structure errors raise at once even

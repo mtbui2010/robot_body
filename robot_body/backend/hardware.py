@@ -31,7 +31,6 @@ class HardwareBackend(HardwareBase):
         self._connected = False
         self._closed = False
         self._held = {}  # last finite positions read from the robot
-        self._last_target = {}  # step reference: last sent target or last real position
         self._window_start = 0.0  # transport time of arming or the last send
 
     # ----- lifecycle -----
@@ -69,9 +68,7 @@ class HardwareBackend(HardwareBase):
         self._check_connected()
         if self._estopped:
             raise refusal("arm: estop is latched, call clear_estop() first")
-        # the step limit starts from where the robot really is, not from an old target
-        self._read_state()
-        self._last_target = dict(self._held)
+        self._read_state()  # the held positions are what a hold sends
         self._armed = True
         self._watchdog.feed()  # the silence timer starts at arming
         self._window_start = self._transport.now()  # first step window starts now
@@ -116,28 +113,30 @@ class HardwareBackend(HardwareBase):
         clean = validate_targets(self._joints, targets)
         clipped = self._clip_all(clean)
         self._transport.send(clipped)  # only now does anything leave the process
-        self._last_target.update(clipped)  # the next step is measured from this target
         self._window_start = self._transport.now()
         self._watchdog.feed()  # a sent command is a sign of life
 
     # ----- helpers -----
     def _clip_all(self, clean):
-        """Clip every named target; raise on the first refusal so nothing is partly sent."""
+        """Clip every target from the REAL position read now; refuse when it is unknown."""
         now = self._transport.now()
         dt = now - self._window_start  # time since arming or the last send bounds the move
+        real = self._read_state(feed=False)  # this read must not feed the watchdog
         out = {}
         for name, value in clean.items():
-            last = self._last_target.get(name, self._held.get(name))
-            if last is None:  # no reference position: refuse rather than guess
-                raise refusal(f"joint {name!r}: position unknown, no state read yet")
-            out[name] = clip_target(self._joints[name], value, last, dt, self._allow_assumed)
+            if name not in real:  # never guess a position from the last command
+                raise refusal(f"joint {name!r}: no state, the real position is unknown")
+            out[name] = clip_target(self._joints[name], value, real[name], dt, self._allow_assumed)
         return out
 
-    def _read_state(self):
-        """Pull one state sample; keep finite positions only; a fresh stamp feeds the watchdog."""
+    def _read_state(self, feed=True):
+        """Pull one state sample; return its fresh finite positions ({} when none).
+
+        Finite positions are kept as the held ones; a clean, fresh sample feeds the watchdog
+        when `feed` is true."""
         sample = self._transport.read_state()
         if sample is None:  # a silent robot: nothing to learn, nothing to feed
-            return
+            return {}
         positions, stamp = sample
         good = {name: value for name, value in positions.items() if _finite(value)}
         for name in positions.keys() - good.keys():  # a NaN reading is a fault, not a position
@@ -145,13 +144,13 @@ class HardwareBackend(HardwareBase):
             refusal(f"state of joint {name!r} is not finite ({positions[name]!r}), dropped")
         self._held.update(good)
         fresh = self._transport.now() - stamp <= self._watchdog_s
-        if len(good) == len(positions) and fresh:  # only a clean, fresh sample is a sign of life
+        if feed and len(good) == len(positions) and fresh:  # only a clean, fresh sample lives
             self._watchdog.feed()
+        return good if fresh else {}  # a stale reading is not a current position
 
     def _send_hold(self):
         """Send the last read positions so the robot stops where it is; reset the step reference."""
         self._read_state()  # best effort: the freshest reading is the best hold point
-        self._last_target = dict(self._held)
         if self._held:  # nothing known: the real transport must stop the robot by itself
             self._transport.send(dict(self._held))
 
@@ -160,7 +159,6 @@ class HardwareBackend(HardwareBase):
         if not self._armed or not self._watchdog.expired():
             return  # silence only matters while commands are allowed
         self._armed = False
-        self._last_target = dict(self._held)  # the next arm starts from the real position
         if self._held:  # hold where the robot last was
             self._transport.send(dict(self._held))
         raise refusal(f"watchdog: no command or state within {self._watchdog_s} s, disarmed")

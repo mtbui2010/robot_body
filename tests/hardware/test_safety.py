@@ -34,6 +34,7 @@ def test_position_limit_binds_over_a_long_run(hw, transport):
         transport.advance(0.5)
         hw.joint_state()
         hw.set_joint_targets({"j1": 5.0})
+        transport.state["j1"] = transport.sent[-1]["j1"]  # the fake robot reaches what was sent
     assert transport.sent[-1]["j1"] == pytest.approx(1.0)
 
 
