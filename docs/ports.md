@@ -31,6 +31,16 @@ The robot repo's profile says its slot (`ports: {slot: n}`); the registry holds 
   with exit code 1. A listener whose `/proc` entries are unreadable is treated as foreign.
 - The robot repo starts its sim with the marker in the environment (`-e ROBOT_BODY_SIM=<robot>-<distro>`);
   `mk/sim_ctl.mk` does this in `start`.
+- A marker alone is not proof: a foreign process may have inherited the variable or got the string as an argument.
+  So `start` also makes a fresh random LAUNCH TOKEN (`owner newtoken --file run/<robot>-<distro>.token`, owner-only file)
+  and hands it to the sim as `ROBOT_BODY_LAUNCH=<token>`; `terminate --token-file F` stops only a listener that carries
+  the marker AND that token in its own environment. A missing or empty token file means nothing is ours.
+- A port that is taken by a process this user cannot read (another user, root, a proxy) is reported as
+  `unknown owner` with exit code 3, never as "nothing listening"; `make terminate` stops there. A refusal is exit 1.
+  A `kill` that is not permitted is reported as `refused`, not raised.
+- A sim started with `docker exec -d` runs as root in its container, so the host cannot read its environment. The robot
+  repo then sets `TERMINATE_PREFIX='docker exec $(SIM_CONTAINER)'` so that `terminate` runs inside the container
+  (robot_body must be importable there, and the token file path must be visible there).
 
 ## Make fragment `mk/sim_ctl.mk`
 Included or used with `-f` by a robot repo. The robot repo owns the container and sets `SIM_CONTAINER` (required),

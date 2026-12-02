@@ -22,6 +22,19 @@ ROS, a network or a serial port; a lint test (`tests/hardware/test_no_link.py`) 
 - Watchdog: no command or fresh state within `watchdog_s` while armed: the last read positions are sent as a hold,
   the backend disarms and the call is refused.
 - `estop()` disarms at once and is latched; re-arming needs `clear_estop()` and then `arm()`.
+- `estop()`, `disarm()` and `close()` (while armed) also SEND a hold: the last read positions go to the transport, so
+  the robot is told to stop where it is. If no position was ever read there is nothing to hold and nothing is sent: the
+  real transport must then stop the robot on its own (see "Real transport must").
+- The step limit is measured from the position the robot REALLY holds: `arm()` reads the state first, and a watchdog hold,
+  estop, disarm or close reset the reference to the last read state. A target that was commanded but never reached
+  cannot let the first command after re-arming move further than `max_velocity * dt`.
+- A reading that is not a finite number is dropped (and logged), never trusted and never fed to the watchdog.
+- The profile is re-validated when the backend is built (`BackendError`): finite limits with lower < upper, positive
+  velocity/step limits, `watchdog_s` finite and > 0. A limit whose source is not exactly `sourced` counts as assumed.
+  `allow_assumed_limits` counts only when it is the real bool `True`.
+- The position limit has the last word: the result is clamped to [lower, upper] after the step clip; a joint whose
+  state is outside the limits by more than one step is refused (the owner decides how to bring it back).
+- `joint_state()` returns every profile joint in profile order or raises `NotLoaded` naming the joints without a valid reading.
 - A command is validated as a whole: any refusal sends nothing. Refusals are logged with the reason
   (`robot_body.backend`).
 

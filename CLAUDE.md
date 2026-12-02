@@ -3,8 +3,8 @@
 Shared robot BODY: RobotProfile (data), backends (sim: MuJoCo, Isaac, symbolic, Fake; real: HardwareBackend),
 sim-service core, ports registry and run conventions. Package `robot_body`; stdlib + pyyaml only.
 
-- Tests: `make test` (green before any change is called done); `make ci` when present.
-- Code: `robot_body/`; tests: `tests/`; docs: `docs/`; make fragments: `mk/`.
+- Tests: `make test` = pytest (set `PY=` to a python with pytest); `make ci` = test; green before a change is done.
+- Code: `robot_body/` (profile, backend, ports, service); tests: `tests/`; docs: `docs/`; make fragments: `mk/`.
 - Do not edit an existing test to make it pass; ask first.
 - Work on a branch in a worktree (`wt_new robot_body TASK`); never commit on main.
 

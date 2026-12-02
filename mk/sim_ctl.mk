@@ -16,7 +16,7 @@ SIM_MARKER ?= ROBOT_BODY_SIM=$(ROBOT)-$(ROS_DISTRO)
 TERMINATE_PREFIX ?=
 RUN_DIR ?= run
 TOKEN_FILE ?= $(RUN_DIR)/$(ROBOT)-$(ROS_DISTRO).token
-OWNER := PYTHONPATH=$(BODY_DIR) $(PY) -m robot_body.ports.owner
+OWNER := env PYTHONPATH=$(BODY_DIR) $(PY) -m robot_body.ports.owner
 $(if $(SIM_CONTAINER),,$(error SIM_CONTAINER is not set: the robot repo names its container))
 .PHONY: run terminate ensure start status logs
 

@@ -28,7 +28,10 @@ Units are SI: `rad` for `revolute`, `m` for `prismatic` (anything else is reject
 ## Rules (check_profile)
 Rejects: duplicate joint names; lower >= upper; home outside limits; a pose naming an unknown joint or leaving the limits;
 a fact without `source`, with an unknown source, or without ref/note; unknown unit or kind; kind/unit mismatch;
-a non-finite number; a non-positive max_velocity/max_step. `load_profile` raises `ProfileError` with ALL reasons.
+a non-finite number; a non-positive max_velocity/max_step; a profile without joints; a capability name that is not in
+`robot_body/capabilities.py`. `load_profile` raises `ProfileError` with ALL reasons. Structure errors raise at once even
+with `check=False`: a duplicate `name` inside one `joints`/`cameras` list (also before an `extends` merge) and an
+`allow_assumed_limits` that is not a real yaml bool (the string "false" must not turn into True).
 
 ## `extends`
 Path relative to the file. Dicts merge per key; a fact is replaced as a whole (a new value never keeps the parent's
@@ -49,12 +52,19 @@ limits, home or gains. The profile therefore adds them and only references the r
 | `joints[].lower/upper/home/max_*/gain` | none | new: limits, home pose and gains had no home in the brain |
 | `poses` | none | new |
 | `ports.slot` | none | new (docs/ports.md) |
-| `capabilities` | none (skills declare theirs in packs) | to unify later |
+| `capabilities` | NOT the pack `capabilities` (robot_agent contract/manifest.py:41,159-163,206-208: a dict of hardware features, e.g. `{base: true, arms: 1, hands: [right], lift: true}`, fixture tests/fixtures/contract/manifest_kaair.yaml:5-6) | different thing: here a set of names from `robot_body/capabilities.py` that the robot needs from a BACKEND (`camera`, ...); checked against the backend at `load_world`; the pack dict stays in the pack and is not copied |
+| `contract.state_hz` | none | new: the state publish rate the sim must serve (read by `robot_body.service`) |
+| pack `limits` (manifest.py:41, `{payload_kg, max_object_size_m}`) | none here | different thing: body limits for planning (payload, object size), not joint limits; the profile has no field for them and does not copy them |
+| pack `geometry`, `safety` (manifest.py:41) | none here | brain-side planning data; stay in the pack |
 | `allow_assumed_limits` | none | new: safety flag read by the real-robot backend |
 
 ## To unify later
 - `CameraSpec` exists twice (here as data with sources, there as a frozen dataclass): the brain could build its spec from the profile.
-- Capabilities: profile names vs. pack/skill requirements.
+- Capabilities: three vocabularies exist: the pack dict of hardware features (robot_agent), the profile/backend names
+  (`robot_body/capabilities.py`, one source, checked by `check_profile`), and skill requirements in packs. A mapping from
+  pack features (e.g. `arms: 1`) to profile needs is not written; it needs the owner's decision.
+- Wheeled-base pose, joint velocity/effort and a state stamp (robot_agent JointState, contract/bus.py:73-79) are not in
+  `joint_state()` yet (docs/backend.md).
 - Joint names in a real robot vs. sim names are only equal when the same URDF is used; the profile records the sim MJCF names
   and marks the real topic/names `assumed` where the documents do not give them.
 - The second robot's older profile says `action.dim = 17` (assumed); its MJCF has 19 actuators. The fixture records 19 joints
