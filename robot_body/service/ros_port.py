@@ -1,4 +1,4 @@
-"""RosPort: the one seam between the service core and ROS 2. The ROS implementation lives outside."""
+"""RosPort: the one seam between the service core and ROS 2 (the ROS class lives outside)."""
 from abc import ABC, abstractmethod
 
 

@@ -11,13 +11,14 @@ class ServiceCore:
         self._profile = profile  # joint order, limits and topics come only from here
 
     def tick(self, dt):
-        """Apply the newest command, advance the sim, publish the state; returns seconds advanced."""
+        """Apply the newest command, advance the sim, publish the state; returns seconds moved."""
         command = self._ros.poll_servo()
         if command is not None:  # nothing new: the targets of the last command stay
             targets = servo_targets(self._profile, *command)
             if targets:
                 self._backend.set_joint_targets(targets)
         advanced = self._backend.step(dt)  # a fixed-step engine may advance less than dt
+        # publish in profile order, stamped with the sim clock
         state = self._backend.joint_state()
         names = self._profile.names()
         self._ros.publish_joint_state(names, ordered(list(state), list(state.values()), names),
@@ -26,5 +27,5 @@ class ServiceCore:
 
     def close(self):
         """Release both sides."""
-        self._ros.close()
+        self._ros.close()  # the ROS side first: nothing is published into a closed sim
         self._backend.close()

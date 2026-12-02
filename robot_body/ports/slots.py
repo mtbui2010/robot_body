@@ -1,7 +1,8 @@
 """Ports slot formula: one slot per robot, one offset per ROS distro. Pure functions."""
 from collections import namedtuple
 
-Ports = namedtuple("Ports", "api proof scene ros_domain proof_domain")  # all values of one (slot, distro)
+# all the values of one (slot, distro) pair
+Ports = namedtuple("Ports", "api proof scene ros_domain proof_domain")
 DISTRO_OFFSET = {"humble": 0, "jazzy": 1}  # distro -> offset d in the formula
 MAX_SLOT = 9  # slot 10 would push the API port onto the proof range (8101)
 
@@ -49,7 +50,8 @@ def registry_problems():
             for field in ("api", "proof", "scene"):  # TCP ports share one space
                 key = ("tcp", getattr(ports, field))
                 if key in seen:
-                    problems.append("port %d used by %s and (%d, %s)" % (key[1], seen[key], slot, distro))
+                    problems.append("port %d used by %s and (%d, %s)"
+                                    % (key[1], seen[key], slot, distro))
                 seen[key] = (slot, distro)
             for field in ("ros_domain", "proof_domain"):  # ROS domains share one space (<= 232)
                 key = ("dom", getattr(ports, field))

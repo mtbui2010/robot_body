@@ -1,7 +1,8 @@
-"""Shared sim-service core: the loop step and the contract read from the profile. Doors live outside."""
+"""Shared sim-service core: the loop step and the contract read from the profile."""
 from . import contract
 from .contract import ServiceError
 from .core import ServiceCore
 from .ros_port import RosPort
 
+# the doors (ROS, HTTP) live outside this package
 __all__ = ["RosPort", "ServiceCore", "ServiceError", "contract"]

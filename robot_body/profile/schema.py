@@ -15,7 +15,7 @@ class ProfileError(ValueError):
 
 @dataclass(frozen=True)
 class Fact:
-    """One value with its origin; value None means unknown (the feature stays off, never guessed)."""
+    """One value with its origin; value None means unknown (the feature stays off)."""
 
     value: Any
     source: str  # "sourced" or "assumed"; anything else is rejected by the checker
@@ -24,11 +24,11 @@ class Fact:
     @property
     def assumed(self) -> bool:
         """True when the value is our guess, not read from a source."""
-        return self.source == "assumed"
+        return self.source == "assumed"  # anything else is judged by the checker
 
     def to_dict(self) -> dict:
         """The yaml/json form {value, source, ref}."""
-        return {"value": self.value, "source": self.source, "ref": self.ref}
+        return {"value": self.value, "source": self.source, "ref": self.ref}  # same keys as yaml
 
 
 @dataclass(frozen=True)
@@ -47,6 +47,7 @@ class JointSpec:
 
     def facts(self) -> dict[str, Fact]:
         """Every fact of the joint by field name (optional ones only when present)."""
+        # optional facts are listed only when they exist
         pairs = {"lower": self.lower, "upper": self.upper, "home": self.home,
                  "max_velocity": self.max_velocity, "max_step": self.max_step, "gain": self.gain}
         return {key: fact for key, fact in pairs.items() if fact is not None}
@@ -63,42 +64,44 @@ class CameraSpec:
 
 @dataclass(frozen=True)
 class RobotProfile:
-    """The robot as data. Joint ORDER is the /joint_states order (the index is part of the contract)."""
+    """The robot as data. Joint ORDER is the /joint_states order (the index is a contract)."""
 
     name: str
     extends: str | None
     joints: tuple[JointSpec, ...]
-    poses: Mapping[str, Mapping[str, float]] = field(default_factory=dict)  # named poses beyond home
+    poses: Mapping[str, Mapping[str, float]] = field(default_factory=dict)  # beyond home
     cameras: tuple[CameraSpec, ...] = ()
-    contract: Mapping[str, Fact] = field(default_factory=dict)  # topic names, rates; ROS types stay elsewhere
+    # topic names and rates; ROS types stay elsewhere
+    contract: Mapping[str, Fact] = field(default_factory=dict)
     ports: Mapping[str, Fact] = field(default_factory=dict)  # {slot: Fact}
     capabilities: frozenset[str] = frozenset()
     allow_assumed_limits: bool = False
 
     def joint(self, name: str) -> JointSpec:
         """The joint called `name`; ProfileError when there is none."""
-        for spec in self.joints:
+        for spec in self.joints:  # a linear search: profiles have tens of joints
             if spec.name == name:
                 return spec
-        raise ProfileError(f"no joint named {name!r}")
+        raise ProfileError(f"no joint named {name!r}")  # a clear error, not None
 
     def names(self) -> list[str]:
         """Joint names in contract order."""
-        return [spec.name for spec in self.joints]
+        return [spec.name for spec in self.joints]  # file order = contract order
 
     def limits(self) -> dict[str, tuple[float, float]]:
         """{name: (lower, upper)} from the limit facts."""
+        # the numbers only; the origin of each is in the facts
         return {spec.name: (spec.lower.value, spec.upper.value) for spec in self.joints}
 
     def to_dict(self) -> dict:
         """A plain, deterministic dict (the json form of `check --json`)."""
-        return {
+        return {  # sorted keys and lists: the same profile gives the same bytes
             "name": self.name,
             "extends": self.extends,
             "joints": [_joint_dict(spec) for spec in self.joints],
             "poses": {key: dict(sorted(pose.items())) for key, pose in sorted(self.poses.items())},
-            "cameras": [{"name": cam.name, "topic": cam.topic.to_dict(), "size_wh": cam.size_wh.to_dict()}
-                        for cam in self.cameras],
+            "cameras": [{"name": cam.name, "topic": cam.topic.to_dict(),
+                         "size_wh": cam.size_wh.to_dict()} for cam in self.cameras],
             "contract": {key: fact.to_dict() for key, fact in sorted(self.contract.items())},
             "ports": {key: fact.to_dict() for key, fact in sorted(self.ports.items())},
             "capabilities": sorted(self.capabilities),
@@ -108,6 +111,6 @@ class RobotProfile:
 
 def _joint_dict(spec: JointSpec) -> dict:
     """One joint as a plain dict."""
-    out = {"name": spec.name, "kind": spec.kind, "unit": spec.unit}
-    out.update({key: fact.to_dict() for key, fact in spec.facts().items()})
+    out = {"name": spec.name, "kind": spec.kind, "unit": spec.unit}  # plain fields first
+    out.update({key: fact.to_dict() for key, fact in spec.facts().items()})  # then every fact
     return out

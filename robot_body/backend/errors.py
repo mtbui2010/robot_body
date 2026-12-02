@@ -16,6 +16,6 @@ class NotLoaded(BackendError):
 class Refused(BackendError):
     """A command was refused; `reason` says why (bad name, non-finite value, safety)."""
 
-    def __init__(self, reason):
-        super().__init__(reason)
+    def __init__(self, reason):  # keep the reason both as the message and as an attribute
+        super().__init__(reason)  # the message is what a log or a traceback shows
         self.reason = reason  # kept as an attribute for logs and tests

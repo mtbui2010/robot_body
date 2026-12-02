@@ -9,6 +9,7 @@ from robot_body.ports.slots import check_clash, ports_for, registry_problems
 def _slot_from_file(path):
     """(name, slot) from a profile yaml with `name:` and `ports: {slot: n}` (pyyaml, lazy)."""
     import yaml  # lazy: only this option needs it
+    # the slot is the fact value in the profile's ports section
     with open(path, encoding="utf-8") as handle:
         data = yaml.safe_load(handle)
     return data["name"], data["ports"]["slot"]
@@ -16,12 +17,12 @@ def _slot_from_file(path):
 
 def cmd_show(args):
     """Print the ports of one (slot, distro)."""
-    ports = ports_for(args.slot, args.distro)
+    ports = ports_for(args.slot, args.distro)  # ValueError for a bad slot or distro
     if args.field:  # a single value, for make
         print(getattr(ports, args.field))
-    elif args.json:
+    elif args.json:  # sorted keys: the same input gives the same bytes
         print(json.dumps(ports._asdict(), sort_keys=True))
-    else:
+    else:  # one line of key=value pairs
         print(" ".join("%s=%s" % item for item in ports._asdict().items()))
     return 0
 
@@ -35,22 +36,25 @@ def cmd_check(args):
     for path in args.robot_file:  # a robot's profile file
         name, slot = _slot_from_file(path)
         assignments[name] = slot
+    # the formula itself and the given assignments are checked together
     problems = registry_problems() + check_clash(assignments)
     for line in problems:
         print("CLASH", line)
-    return 1 if problems else 0
+    return 1 if problems else 0  # a clash is a non-zero exit for make
 
 
 def build_parser():
     """The argument parser."""
     parser = argparse.ArgumentParser(prog="python -m robot_body.ports")
     sub = parser.add_subparsers(dest="command", required=True)
+    # show: print the ports of one (slot, distro), or a single field for make
     show = sub.add_parser("show")
     show.add_argument("--slot", type=int, required=True)
     show.add_argument("--distro", required=True)
     show.add_argument("--field", choices=["api", "proof", "scene", "ros_domain", "proof_domain"])
     show.add_argument("--json", action="store_true")
     show.set_defaults(func=cmd_show)
+    # check: the formula has no clash and the given robots use distinct slots
     check = sub.add_parser("check")
     check.add_argument("--assign", action="append", default=[], metavar="NAME=SLOT")
     check.add_argument("--robot-file", action="append", default=[])

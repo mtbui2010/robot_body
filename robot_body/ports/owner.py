@@ -1,11 +1,11 @@
-"""Terminate by port: stop a listener only when it carries OUR marker and launch token. Linux only."""
+"""Terminate by port: stop a listener only with OUR marker and launch token. Linux (/proc) only."""
 import argparse
 import os
 import secrets
 import signal
 import sys
 
-LAUNCH_KEY = "ROBOT_BODY_LAUNCH"  # env name of the per-launch secret the start step hands to the sim
+LAUNCH_KEY = "ROBOT_BODY_LAUNCH"  # env name of the per-launch secret handed to the sim
 
 
 def may_terminate(cmdline, marker, token=None):
@@ -30,31 +30,32 @@ def read_token(path):
     """The token stored in `path`, or None when the file is missing, unreadable or empty."""
     try:
         with open(path, encoding="ascii") as handle:
-            return handle.read().strip() or None
-    except OSError:
+            return handle.read().strip() or None  # an empty file is no token
+    except OSError:  # missing or not readable: nothing can be ours
         return None
 
 
 def write_new_token(path):
     """Write a fresh random token (owner-only file) and return it; one per launch."""
-    token = secrets.token_hex(16)
+    token = secrets.token_hex(16)  # 128 random bits: a foreign process cannot guess it
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)  # the run folder may be new
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)  # private from the start
-    with os.fdopen(descriptor, "w", encoding="ascii") as handle:
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+    descriptor = os.open(path, flags, 0o600)  # private from the first byte
+    with os.fdopen(descriptor, "w", encoding="ascii") as handle:  # closes the descriptor too
         handle.write(token + "\n")
     return token
 
 
 def _listening_inodes(port):
     """Socket inodes listening on TCP `port` (IPv4 and IPv6) from /proc/net/tcp*."""
-    inodes = set()
-    for name in ("/proc/net/tcp", "/proc/net/tcp6"):
+    inodes = set()  # one socket may be listed once per address family
+    for name in ("/proc/net/tcp", "/proc/net/tcp6"):  # IPv4 table, then IPv6 table
         try:
             with open(name, encoding="ascii") as handle:
                 rows = handle.read().splitlines()[1:]  # first row is the header
         except OSError:  # table missing (no such family)
             continue
-        for row in rows:
+        for row in rows:  # columns: local address, remote, state, ..., inode (field 9)
             fields = row.split()
             local_port = int(fields[1].rsplit(":", 1)[1], 16)  # hex port after the colon
             if local_port == port and fields[3] == "0A":  # state 0A = LISTEN
@@ -65,33 +66,35 @@ def _listening_inodes(port):
 def _read_nul_list(path):
     """Entries of a NUL separated /proc file; [] when unreadable (other user, gone)."""
     try:
-        with open(path, "rb") as handle:
+        with open(path, "rb") as handle:  # bytes: the content is not always valid text
             return [part.decode("utf-8", "replace") for part in handle.read().split(b"\0") if part]
-    except OSError:
+    except OSError:  # a process of another user (or root) hides its entries
         return []
 
 
 def lookup_listener(port):
     """(pid, argv + env entries) of the listener on `port`; None when nothing listens;
     (None, []) when something listens but its owner cannot be read (other user, root, a proxy)."""
-    inodes = {"socket:[%s]" % inode for inode in _listening_inodes(port)}
-    if not inodes:
+    inodes = {"socket:[%s]" % inode for inode in _listening_inodes(port)}  # how /proc names them
+    if not inodes:  # nobody listens: the port is free
         return None
-    for pid in sorted(int(p) for p in os.listdir("/proc") if p.isdigit()):
+    for pid in sorted(int(p) for p in os.listdir("/proc") if p.isdigit()):  # stable order
         try:
-            links = [os.readlink("/proc/%d/fd/%s" % (pid, fd)) for fd in os.listdir("/proc/%d/fd" % pid)]
+            fd_dir = "/proc/%d/fd" % pid  # the open files of this process
+            links = [os.readlink(fd_dir + "/" + fd) for fd in os.listdir(fd_dir)]
         except OSError:  # not ours to read, or exited meanwhile
             continue
-        if inodes.intersection(links):
+        if inodes.intersection(links):  # this process holds the listening socket
             argv = _read_nul_list("/proc/%d/cmdline" % pid)
-            return pid, argv + _read_nul_list("/proc/%d/environ" % pid)
+            return pid, argv + _read_nul_list("/proc/%d/environ" % pid)  # argv, then env entries
     return None, []  # the port is taken but the owner is hidden: the caller must not say "free"
 
 
-def terminate_by_port(port, marker, dry_run=False, lookup=lookup_listener, token=None, kill=os.kill):
+def terminate_by_port(port, marker, dry_run=False, lookup=lookup_listener, token=None,
+                      kill=os.kill):
     """Stop the listener on `port` if it is ours; returns a one-line report."""
-    found = lookup(port)
-    if found is None:
+    found = lookup(port)  # injected in tests; /proc in real use
+    if found is None:  # a free port: nothing to stop, and not an error
         return "nothing listening"
     pid, cmdline = found
     if pid is None:  # taken, but we cannot see who holds it: never "free", never "ours"
@@ -99,7 +102,7 @@ def terminate_by_port(port, marker, dry_run=False, lookup=lookup_listener, token
     if not may_terminate(cmdline, marker, token):  # foreign process: leave it alone
         what = marker if token is None else marker + " and the launch token"
         return "refused: pid %d on port %d does not carry %s" % (pid, port, what)
-    if dry_run:
+    if dry_run:  # report only: used by tests and by a cautious first look
         return "would stop pid %d on port %d" % (pid, port)
     try:
         kill(pid, signal.SIGTERM)  # polite stop; the caller waits and checks
@@ -114,15 +117,16 @@ def _terminate_command(args):
     if args.token_file:  # a missing or empty file means no process can be ours
         token = read_token(args.token_file) or ""
     report = terminate_by_port(args.port, args.marker, args.dry_run, token=token)
-    print(report)
+    print(report)  # the one-line report is what make shows
     if report.startswith("unknown owner"):
         return 3  # distinct, so make stops before it starts into a port clash
-    return 1 if report.startswith("refused") else 0
+    return 1 if report.startswith("refused") else 0  # a refusal is visible to make
 
 
 def main(argv=None):
     """Entry used by mk/sim_ctl.mk: `terminate --port N --marker M [--token-file F] [--dry-run]`,
     or `newtoken --file F` (prints nothing; the token goes to the file only)."""
+    # two actions share one parser; each checks its own required options below
     parser = argparse.ArgumentParser(prog="python -m robot_body.ports.owner")
     parser.add_argument("action", choices=["terminate", "newtoken"])
     parser.add_argument("--port", type=int)
@@ -131,7 +135,7 @@ def main(argv=None):
     parser.add_argument("--file")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
-    if args.action == "newtoken":
+    if args.action == "newtoken":  # the token goes to the file only, never to the terminal
         if not args.file:
             parser.error("newtoken needs --file")
         write_new_token(args.file)

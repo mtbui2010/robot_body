@@ -1,4 +1,4 @@
-"""The link to the robot as an injected interface. The real one lives in a robot repo, never here."""
+"""The link to the robot as an injected interface (the real one lives in a robot repo)."""
 from abc import ABC, abstractmethod
 from typing import Mapping, Optional
 
@@ -30,7 +30,7 @@ class Transport(ABC):
 class FakeTransport(Transport):
     """In-memory transport for tests: records sends, serves a settable state and clock."""
 
-    def __init__(self, state=None, clock=0.0):
+    def __init__(self, state=None, clock=0.0):  # state: {joint: position}; clock: seconds
         self.state = dict(state or {})  # what read_state reports
         self.clock = clock  # fake monotonic time
         self.sent = []  # every dict passed to send, in order
@@ -41,7 +41,7 @@ class FakeTransport(Transport):
         self.opened = True  # no real link is touched
 
     def close(self):
-        self.opened = False
+        self.opened = False  # the fake link is just a flag
 
     def send(self, targets):
         self.sent.append(dict(targets))  # keep a copy so later edits do not change history
@@ -49,10 +49,10 @@ class FakeTransport(Transport):
     def read_state(self):
         if self._drop:
             return None  # simulate a silent robot
-        return dict(self.state), self.clock
+        return dict(self.state), self.clock  # the state is stamped with the fake clock
 
     def now(self):
-        return self.clock
+        return self.clock  # time moves only when a test calls advance()
 
     def advance(self, dt):
         """Move the fake clock forward by dt seconds."""
