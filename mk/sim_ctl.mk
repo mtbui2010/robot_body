@@ -16,7 +16,8 @@ PY ?= python3
 # private name: the caller's own BODY_DIR must stay untouched (a robot finds robot_body through ROBOT_BODY_DIR)
 SIM_CTL_BODY_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))..)
 PORTS := PYTHONPATH=$(SIM_CTL_BODY_DIR) $(PY) -m robot_body.ports
-RUN_PORT ?= $(shell $(PORTS) show $(SLOT_ARG) --distro $(ROS_DISTRO) --field api)
+SIM_PORT_MODE ?= $(or $(SIM),mujoco)  # which sim: the API port follows the mode (mujoco 8201, issac 8202, symbolic 8203 for slot 0)
+RUN_PORT ?= $(shell $(PORTS) show $(SLOT_ARG) --distro $(ROS_DISTRO) --mode $(SIM_PORT_MODE) --field api)
 ROS_DOMAIN ?= $(shell $(PORTS) show $(SLOT_ARG) --distro $(ROS_DISTRO) --field ros_domain)
 SIM_MARKER ?= ROBOT_BODY_SIM=$(ROBOT)-$(ROS_DISTRO)
 TERMINATE_PREFIX ?=

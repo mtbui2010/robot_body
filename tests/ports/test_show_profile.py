@@ -15,7 +15,7 @@ def show(*args):
 def test_profile_slot_gives_the_same_ports_as_the_explicit_slot():
     by_profile = show("--profile", str(TOY_PROFILE), "--distro", "humble", "--field", "api")
     assert by_profile.returncode == 0, by_profile.stderr
-    assert by_profile.stdout == show("--slot", "2", "--distro", "humble", "--field", "api").stdout == "8021\n"
+    assert by_profile.stdout == show("--slot", "2", "--distro", "humble", "--field", "api").stdout == "8221\n"
 
 
 def test_neither_slot_nor_profile_is_an_error():

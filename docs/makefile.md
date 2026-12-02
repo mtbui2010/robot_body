@@ -26,7 +26,7 @@ Rules:
   `unknown ROS_DISTRO=x: valid: <ROS_DISTROS>`; that check applies only to the goals of the table, so `make help` works.
 - A container sim (the default kind) is `terminate by port, ours only -> ensure the container -> start`, from `mk/sim_ctl.mk`.
   The API port, ROS domain and slot come from the profile through `robot_body.ports`. If the port is held by a process that
-  does not carry our marker and launch token (for example the real robot on 8001), `terminate` reports `refused`,
+  does not carry our marker and launch token (for example the real robot on 8200), `terminate` reports `refused`,
   the command fails and nothing else runs. A foreign process is never terminated.
 
 ## Variables the robot repo sets (before the include)
@@ -46,7 +46,7 @@ Rules:
 | `ROBOT_BODY_DIR` | no | how a robot repo finds `robot_body` (the include path is `$(ROBOT_BODY_DIR)/mk/robot.mk`). `robot.mk` never reads or sets it, and never touches the repo's own `BODY_DIR` (`sim_ctl.mk` uses a private `SIM_CTL_BODY_DIR`) |
 
 Fragments it includes: `mk/sim_guard.mk` (`IS_RUNNING`, `SIM_GUARDED`, `DOCKER`, available to the repo's own mode files) and,
-for container modes, `mk/sim_ctl.mk` (with its targets under the prefix `simctl-`; `CTL_PREFIX`, `SLOT_ARG` and `DOCKER` are its
+for container modes, `mk/sim_ctl.mk` (the sim API port is `ports show --mode $(SIM)`; its targets are under the prefix `simctl-`; `CTL_PREFIX`, `SLOT_ARG` and `DOCKER` are its
 new hooks, defaults unchanged). `python -m robot_body.ports show --profile FILE --distro D --field api` reads the slot from a profile.
 
 ## A robot with a real launcher and several sims

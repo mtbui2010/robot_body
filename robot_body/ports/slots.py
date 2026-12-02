@@ -1,10 +1,14 @@
-"""Ports slot formula: one slot per robot, one offset per ROS distro. Pure functions."""
+"""Ports slot formula: a slot per robot, an offset per ROS distro and per sim mode (pure)."""
 from collections import namedtuple
 
-# all the values of one (slot, distro) pair
-Ports = namedtuple("Ports", "api proof scene ros_domain proof_domain")
-DISTRO_OFFSET = {"humble": 0, "jazzy": 1}  # distro -> offset d in the formula
-MAX_SLOT = 9  # slot 10 would push the API port onto the proof range (8101)
+# all the values of one (slot, distro, mode) triple
+Ports = namedtuple("Ports", "real api proof scene ros_domain proof_domain")
+DISTRO_OFFSET = {"humble": 0, "jazzy": 1}  # distro -> offset d (proof, scene, ROS domains)
+# sim mode -> offset m of the sim API port: the robot's first sim is its real port + 1, then +2, ...
+# `isaac` is the engine's own spelling (robot_body backend), `issac` the one robot repos use in SIM=
+MODE_OFFSET = {"mujoco": 0, "issac": 1, "isaac": 1, "symbolic": 2}
+DEFAULT_MODE = "mujoco"  # when a caller does not say which sim: the API port is the mujoco one
+MAX_SLOT = 9  # slot 10 would push the ROS domains past 232 (and the real port to 8300)
 
 
 def valid_slot(slot):
@@ -12,15 +16,21 @@ def valid_slot(slot):
     return isinstance(slot, int) and not isinstance(slot, bool) and 0 <= slot <= MAX_SLOT
 
 
-def ports_for(slot, distro):
-    """Ports of robot `slot` on `distro`: API 8001+10s+d, proof 8101+10s+d, scene 9001+10s+d,
-    ROS domain 31+20s+d, proof domain 41+20s+d."""
+def ports_for(slot, distro, mode=DEFAULT_MODE):
+    """Ports of robot `slot`.
+
+    real robot API 8200+10s; sim API 8201+10s+m (m from the sim mode, NOT from the distro);
+    proof 8101+10s+d, scene 9001+10s+d, ROS domain 31+20s+d, proof domain 41+20s+d (d = distro).
+    """
     if distro not in DISTRO_OFFSET:  # unknown distro: refuse, never guess
         raise ValueError("unknown distro %r (known: %s)" % (distro, sorted(DISTRO_OFFSET)))
+    if mode not in MODE_OFFSET:  # unknown sim mode: refuse, never guess
+        raise ValueError("unknown sim mode %r (known: %s)" % (mode, sorted(MODE_OFFSET)))
     if not valid_slot(slot):  # keeps every range apart
         raise ValueError("slot must be an int in 0..%d, got %r" % (MAX_SLOT, slot))
-    step, d = 10 * slot, DISTRO_OFFSET[distro]  # port step per slot, distro offset
-    return Ports(8001 + step + d, 8101 + step + d, 9001 + step + d,
+    step = 10 * slot  # port step per slot
+    d, m = DISTRO_OFFSET[distro], MODE_OFFSET[mode]  # distro and mode offsets
+    return Ports(8200 + step, 8201 + step + m, 8101 + step + d, 9001 + step + d,
                  31 + 2 * step + d, 41 + 2 * step + d)
 
 
@@ -41,21 +51,28 @@ def check_clash(assignments):
 
 
 def registry_problems():
-    """Checks the formula itself over all slots and distros: every value must be unique."""
-    seen = {}  # (field, value) -> (slot, distro)
+    """Checks the formula itself over all slots, distros and modes: every value must be unique."""
+    seen = {}  # (kind, value) -> where it came from
     problems = []
+
+    def claim(kind, value, where):
+        if (kind, value) in seen and seen[(kind, value)] != where:
+            problems.append("%s %d used by %s and %s" % (kind, value, seen[(kind, value)], where))
+        seen[(kind, value)] = where
+
+    modes = sorted(set(MODE_OFFSET) - {"isaac"})  # isaac is only another spelling of issac
     for slot in range(MAX_SLOT + 1):
+        # the real port is the same on every distro
+        claim("tcp", ports_for(slot, "humble").real, "real of slot %d" % slot)
+        for mode in modes:  # the sim port has no distro offset
+            claim("tcp", ports_for(slot, "humble", mode).api, "sim %s of slot %d" % (mode, slot))
         for distro in sorted(DISTRO_OFFSET):
             ports = ports_for(slot, distro)
-            for field in ("api", "proof", "scene"):  # TCP ports share one space
-                key = ("tcp", getattr(ports, field))
-                if key in seen:
-                    problems.append("port %d used by %s and (%d, %s)"
-                                    % (key[1], seen[key], slot, distro))
-                seen[key] = (slot, distro)
+            claim("tcp", ports.proof, "proof of (%d, %s)" % (slot, distro))
+            claim("tcp", ports.scene, "scene of (%d, %s)" % (slot, distro))
             for field in ("ros_domain", "proof_domain"):  # ROS domains share one space (<= 232)
-                key = ("dom", getattr(ports, field))
-                if key in seen or key[1] > 232:
-                    problems.append("ROS domain %d clashes or is above 232" % key[1])
-                seen[key] = (slot, distro)
+                value = getattr(ports, field)
+                if value > 232:
+                    problems.append("ROS domain %d is above 232" % value)
+                claim("dom", value, "%s of (%d, %s)" % (field, slot, distro))
     return problems

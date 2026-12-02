@@ -39,7 +39,7 @@ def test_sim_mujoco_run_is_terminate_then_ensure_then_start_with_the_profile_por
     lines = out.stdout.splitlines()
     pos = {word: next(i for i, line in enumerate(lines) if word in line) for word in ("terminate --port", "inspect", "exec -d")}
     assert pos["terminate --port"] < pos["inspect"] < pos["exec -d"]
-    assert "--port 8021" in out.stdout and "--marker 'ROBOT_BODY_SIM=toy-humble'" in out.stdout  # slot 2, humble
+    assert "--port 8221" in out.stdout and "--marker 'ROBOT_BODY_SIM=toy-humble'" in out.stdout  # slot 2, humble
     start = lines[pos["exec -d"]]
     assert "-e ROS_DOMAIN_ID=71" in start and start.endswith("toy_sim_humble toy-serve --mode mujoco"), start
 
@@ -57,7 +57,7 @@ def test_sim_goal_with_explicit_sim_uses_that_sim():
 
 def test_jazzy_sim_uses_its_own_port_domain_and_container():
     out = make("run", "SIM=mujoco", "ROS_DISTRO=jazzy")
-    assert "--port 8022" in out.stdout and "ROS_DOMAIN_ID=72" in out.stdout and "toy_sim_jazzy" in out.stdout
+    assert "--port 8221" in out.stdout and "ROS_DOMAIN_ID=72" in out.stdout and "toy_sim_jazzy" in out.stdout
 
 
 def test_status_and_logs_name_the_container():

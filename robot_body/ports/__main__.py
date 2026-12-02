@@ -3,7 +3,7 @@ import argparse
 import json
 import sys
 
-from robot_body.ports.slots import check_clash, ports_for, registry_problems
+from robot_body.ports.slots import DEFAULT_MODE, check_clash, ports_for, registry_problems
 
 
 def _slot_from_file(path):
@@ -29,7 +29,7 @@ def cmd_show(args):
         slot = args.slot
     else:
         raise ValueError("give --slot or --profile")
-    ports = ports_for(slot, args.distro)  # ValueError for a bad slot or distro
+    ports = ports_for(slot, args.distro, args.mode)  # ValueError for a bad slot, distro or sim mode
     if args.field:  # a single value, for make
         print(getattr(ports, args.field))
     elif args.json:  # sorted keys: the same input gives the same bytes
@@ -64,7 +64,10 @@ def build_parser():
     show.add_argument("--slot", type=int)
     show.add_argument("--profile", help="robot profile yaml: its ports.slot replaces --slot")
     show.add_argument("--distro", required=True)
-    show.add_argument("--field", choices=["api", "proof", "scene", "ros_domain", "proof_domain"])
+    show.add_argument("--mode", default=DEFAULT_MODE,
+                      help="sim mode: the sim API port is 8201+10s+(offset of the mode)")
+    show.add_argument("--field", choices=["real", "api", "proof", "scene", "ros_domain",
+                                          "proof_domain"])
     show.add_argument("--json", action="store_true")
     show.set_defaults(func=cmd_show)
     # check: the formula has no clash and the given robots use distinct slots

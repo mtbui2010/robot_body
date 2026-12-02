@@ -1,23 +1,28 @@
 # Ports and run conventions
 
-One slot per robot, one offset per ROS distro. Pure code in `robot_body/ports/`; no network, no containers.
+One slot per robot, one offset per ROS distro, one offset per sim mode.
+Pure code in `robot_body/ports/`; no network, no containers.
 
 ## Formula
-Slot `s` (0..9), distro offset `d` (humble 0, jazzy 1):
+Slot `s` (0..9), distro offset `d` (humble 0, jazzy 1), sim-mode offset `m` (mujoco 0, issac 1, symbolic 2;
+`isaac` is the same as `issac`):
 
-| Value | Formula | Slot 0 humble / jazzy | Slot 1 humble / jazzy |
+| Value | Formula | Slot 0 | Slot 1 |
 |---|---|---|---|
-| API port | 8001 + 10s + d | 8001 / 8002 | 8011 / 8012 |
+| real robot API port | 8200 + 10s (no distro, no mode) | 8200 | 8210 |
+| sim API port | 8201 + 10s + m (no distro) | mujoco 8201, issac 8202, symbolic 8203 | 8211, 8212, 8213 |
 | proof port | 8101 + 10s + d | 8101 / 8102 | 8111 / 8112 |
 | scene port | 9001 + 10s + d | 9001 / 9002 | 9011 / 9012 |
 | ROS domain | 31 + 20s + d | 31 / 32 | 51 / 52 |
 | proof domain | 41 + 20s + d | 41 / 42 | 61 / 62 |
 
-Slot 10 is refused: the API range would reach the proof range (and the ROS domain would pass 232).
-The robot repo's profile says its slot (`ports: {slot: n}`); the registry holds no robot names.
+The sim API port follows the MODE, not the distro: humble and jazzy of the same mode share it, so one robot runs
+one sim of a mode at a time (ROS domains still differ per distro). The real robot has one port whatever the distro.
+Slot 10 is refused: the ROS domain would pass 232. The robot repo's profile says its slot
+(`ports: {slot: n}`); the registry holds no robot names.
 
 ## Commands
-- `python -m robot_body.ports show --slot S --distro D [--field api|proof|scene|ros_domain|proof_domain] [--json]`
+- `python -m robot_body.ports show --slot S --distro D [--mode mujoco|issac|symbolic] [--field real|api|proof|scene|ros_domain|proof_domain] [--json]` (`--mode` defaults to mujoco; it only moves `api`)
 - `python -m robot_body.ports check [--assign NAME=SLOT]... [--robot-file profile.yaml]...` exits 1 on a clash
   (two robots on one slot, bad slot, or a formula value reused).
 
@@ -61,4 +66,4 @@ Defines `IS_RUNNING` and `$(call SIM_GUARDED,<action>,<message>)`: run `$(SCENE_
 runs, else print the message. The robot repo sets `SIM_CONTAINER`, `SCENE_CALL` (and `DOCKER`). aiworker_robot uses it for
 its `terminate-mujoco`, `status-mujoco`, `logs-mujoco` (their `make -n` output is unchanged).
 
-Tests use `make -n` only; nothing is stopped or started. Default API port for kcare-style use: 8001 (humble), 8002 (jazzy).
+Tests use `make -n` only; nothing is stopped or started. Default sim API port of slot 0: 8201 (mujoco), 8202 (issac), 8203 (symbolic); the real robot is on 8200.
