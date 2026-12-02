@@ -76,11 +76,31 @@ def _merge(parent: dict, child: dict) -> dict:
 
 def _merge_named(parent_list: list, child_list: list) -> list:
     """Merge two lists of dicts by `name`: parent order first, new names appended."""
+    _reject_duplicate_names(parent_list)  # a duplicate inside one list must not vanish in the merge
+    _reject_duplicate_names(child_list)
     merged = {item["name"]: item for item in parent_list if isinstance(item, dict) and "name" in item}
     for item in child_list:
         name = item.get("name") if isinstance(item, dict) else None
         merged[name] = _merge(merged[name], item) if name in merged else item
     return list(merged.values())
+
+
+def _reject_duplicate_names(items: list) -> None:
+    """Raise ProfileError when two entries of one list share a `name`."""
+    seen: set = set()
+    for item in items:
+        name = item.get("name") if isinstance(item, dict) else None
+        if name in seen:  # the dict merge would keep only one of them
+            raise ProfileError(f"duplicate name {name!r} inside one list")
+        seen.add(name)
+
+
+def _strict_bool(raw: dict, key: str) -> bool:
+    """A flag that loosens safety must be a real bool: the string 'false' is not False."""
+    value = raw.get(key, False)
+    if not isinstance(value, bool):
+        raise ProfileError(f"{key} must be true or false (a yaml bool), got {value!r}")
+    return value
 
 
 def _fact(node: Any) -> Fact:
@@ -145,4 +165,4 @@ def _build(raw: dict) -> RobotProfile:
         cameras=tuple(_camera(item) for item in raw.get("cameras") or []),
         contract=_fact_map(raw.get("contract"), "contract"), ports=_fact_map(raw.get("ports"), "ports"),
         capabilities=_capabilities(raw.get("capabilities")),
-        allow_assumed_limits=bool(raw.get("allow_assumed_limits", False)))
+        allow_assumed_limits=_strict_bool(raw, "allow_assumed_limits"))

@@ -3,13 +3,18 @@ from __future__ import annotations
 
 import math
 
+from ..capabilities import KNOWN_CAPABILITIES
 from .schema import KIND_UNIT, SOURCES, UNITS, Fact, JointSpec, RobotProfile
 
 
 def check_profile(profile: RobotProfile) -> list[str]:
     """All broken rules as strings like 'joint X: reason' (empty list = ok)."""
     reasons: list[str] = []
+    if not profile.joints:  # a robot without joints cannot be clipped or ordered
+        reasons.append("profile: no joints")
     reasons += _duplicate_names(profile)
+    reasons += [f"capabilities: unknown name {name!r} (allowed: {', '.join(sorted(KNOWN_CAPABILITIES))})"
+                for name in sorted(profile.capabilities - KNOWN_CAPABILITIES)]
     for spec in profile.joints:
         reasons += _check_joint(spec)
     reasons += _check_poses(profile)

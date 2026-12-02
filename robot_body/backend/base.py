@@ -12,8 +12,7 @@ from .errors import Refused, Unsupported
 
 LOG = logging.getLogger("robot_body.backend")  # refusals are logged here, never printed
 
-# The capability vocabulary; a backend may declare only these.
-KNOWN_CAPABILITIES = frozenset({"camera", "physics", "skills", "symbolic_state", "realtime_clock"})
+from ..capabilities import KNOWN_CAPABILITIES  # noqa: E402,F401  (one vocabulary, re-exported)
 
 
 def validate_targets(joint_names, targets):
