@@ -64,8 +64,8 @@ def test_real_recipe_is_echoed_not_hidden():
 
 
 def test_multi_line_real_hook_prints_like_a_plain_recipe(tmp_path):
-    plain_recipe = "\techo one\n\techo two \\\n\t  three\n\tif true; then echo four; fi\n"
-    block = "define REAL_RUN\necho one\necho two \\\n  three\nif true; then echo four; fi\nendef\n"
+    plain_recipe = "\techo one\n\techo two three\n\tif true; then echo four; fi\n"
+    block = "define REAL_RUN\necho one\necho two three\nif true; then echo four; fi\nendef\n"
     mk = write_robot_makefile(tmp_path, head=block, body="plain:\n" + plain_recipe)
     hook, plain = make_file(mk, "run"), make_file(mk, "plain")
     assert hook.returncode == 0 and plain.returncode == 0, hook.stderr + plain.stderr
@@ -80,3 +80,11 @@ def test_real_status_and_logs_run_when_set_and_refuse_when_unset():
         assert ok.returncode == 0 and ok.stdout.endswith(f"hook-{goal}\n"), ok.stdout
         bad = make(goal, "REAL_RUN=echo r", "REAL_TERMINATE=echo t", f"REAL_{other}=echo x")
         assert bad.returncode != 0 and NO_LAUNCHER_PREFIX in bad.stderr and bad.stdout == "", bad.stderr
+
+
+def test_backslash_continuation_in_a_real_hook_value_prints_like_a_plain_recipe(tmp_path):
+    # a value given as text (command line or $(value)) keeps its backslash-newline; make itself folds it inside `define`
+    mk = write_robot_makefile(tmp_path, body="plain:\n\techo one\n\techo two \\\n\t  three\n")
+    hook = make_file(mk, "run", "REAL_RUN=echo one\necho two \\\n  three")
+    assert hook.stdout == make_file(mk, "plain").stdout and "\\\n" in hook.stdout, hook.stdout
+    assert make_file(mk, "run", "REAL_RUN=echo one\necho two \\\n  three", dry=False).stdout.endswith("two three\n")

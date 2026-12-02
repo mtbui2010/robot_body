@@ -13,15 +13,16 @@ CTL_PREFIX ?=
 DOCKER ?= docker
 SLOT_ARG ?= --slot $(SLOT)
 PY ?= python3
-BODY_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))..)
-PORTS := PYTHONPATH=$(BODY_DIR) $(PY) -m robot_body.ports
+# private name: the caller's own BODY_DIR must stay untouched (a robot finds robot_body through ROBOT_BODY_DIR)
+SIM_CTL_BODY_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))..)
+PORTS := PYTHONPATH=$(SIM_CTL_BODY_DIR) $(PY) -m robot_body.ports
 RUN_PORT ?= $(shell $(PORTS) show $(SLOT_ARG) --distro $(ROS_DISTRO) --field api)
 ROS_DOMAIN ?= $(shell $(PORTS) show $(SLOT_ARG) --distro $(ROS_DISTRO) --field ros_domain)
 SIM_MARKER ?= ROBOT_BODY_SIM=$(ROBOT)-$(ROS_DISTRO)
 TERMINATE_PREFIX ?=
 RUN_DIR ?= run
 TOKEN_FILE ?= $(RUN_DIR)/$(ROBOT)-$(ROS_DISTRO).token
-OWNER := env PYTHONPATH=$(BODY_DIR) $(PY) -m robot_body.ports.owner
+OWNER := env PYTHONPATH=$(SIM_CTL_BODY_DIR) $(PY) -m robot_body.ports.owner
 $(if $(SIM_CONTAINER),,$(error SIM_CONTAINER is not set: the robot repo names its container))
 .PHONY: $(addprefix $(CTL_PREFIX),run terminate ensure start status logs)
 

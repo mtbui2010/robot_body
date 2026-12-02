@@ -17,7 +17,10 @@ ROS_DISTRO ?= humble
 ROS_DISTROS ?= humble jazzy
 RUN_GOALS := run terminate status logs
 SIM_GOALS := sim sim-terminate sim-status sim-logs
-NO_LAUNCHER := real robot: no launcher wired yet (needs robot_body HardwareBackend transport); use SIM=<modes> or make sim
+# SIM_MODES joined with | so the refusal names the robot's own modes
+EMPTY :=
+SPACE := $(EMPTY) $(EMPTY)
+NO_LAUNCHER := real robot: no launcher wired yet (needs robot_body HardwareBackend transport); use SIM=<$(subst $(SPACE),|,$(strip $(SIM_MODES)))> or make sim
 
 # which sim: SIM if given, else SIM_DEFAULT for a sim-* goal, else none (= the real robot)
 SIM_SEL := $(strip $(SIM))
@@ -26,7 +29,14 @@ ifeq ($(SIM_SEL),)
 endif
 override SIM := $(SIM_SEL)
 
-# checks run only for the goals of this file, so `make help` and robot-only goals work with any value
+# a SIM that is not a valid mode stops for ANY goal (also `make help SIM=x`), before the container branch is chosen
+ifneq ($(SIM),)
+  ifeq ($(filter $(SIM),$(SIM_MODES)),)
+    $(error unknown SIM=$(SIM): valid: $(SIM_MODES)$(if $(filter isaac isaaclab,$(SIM)), (spelled issac in this repo)))
+  endif
+endif
+
+# the other checks run only for the goals of this file, so `make help` and robot-only goals work with any ROS_DISTRO
 ifneq ($(filter $(RUN_GOALS) $(SIM_GOALS),$(MAKECMDGOALS)),)
   ifeq ($(SIM),)
     # the real robot: each goal needs its own hook; without it nothing runs (no docker, no port, no kill)
@@ -35,9 +45,6 @@ ifneq ($(filter $(RUN_GOALS) $(SIM_GOALS),$(MAKECMDGOALS)),)
     $(if $(filter status,$(MAKECMDGOALS)),$(if $(REAL_STATUS),,$(error $(NO_LAUNCHER))))
     $(if $(filter logs,$(MAKECMDGOALS)),$(if $(REAL_LOGS),,$(error $(NO_LAUNCHER))))
   else
-    ifeq ($(filter $(SIM),$(SIM_MODES)),)
-      $(error unknown SIM=$(SIM): valid: $(SIM_MODES)$(if $(filter isaac isaaclab,$(SIM)), (spelled issac in this repo)))
-    endif
     ifeq ($(filter $(ROS_DISTRO),$(ROS_DISTROS)),)
       $(error unknown ROS_DISTRO=$(ROS_DISTRO): valid: $(ROS_DISTROS))
     endif
@@ -52,14 +59,20 @@ sim-logs: logs
 
 ifeq ($(SIM),)
 # real robot: the repo's own commands
-run:
-	@$(REAL_RUN)
-terminate:
-	@$(REAL_TERMINATE)
-status:
-	@$(REAL_STATUS)
-logs:
-	@$(REAL_LOGS)
+# No '@': the real robot's commands are echoed so the operator sees what runs. Each hook is turned into real recipe text
+# (a tab after every newline), so a multi-line value prints exactly like a plain recipe, backslash continuations included.
+# (GNU make itself folds "\<newline>" inside a `define` body when it reads the Makefile; that is make, not this file.)
+# $(value) keeps the text unexpanded: $(VAR) and $$ are expanded once, when the recipe runs, as in a plain recipe.
+define NL
+
+
+endef
+TAB := $(EMPTY)	$(EMPTY)
+real_recipe = $(eval $(1):$(NL)$(TAB)$(subst $(NL),$(NL)$(TAB),$(value REAL_$(2))))
+$(call real_recipe,run,RUN)
+$(call real_recipe,terminate,TERMINATE)
+$(call real_recipe,status,STATUS)
+$(call real_recipe,logs,LOGS)
 else ifneq ($(filter $(SIM),$(SIM_OWN_MODES)),)
 # a mode with its own targets (run-<mode> ...) written by the robot repo
 run: run-$(SIM)

@@ -15,10 +15,15 @@ then answers to the same commands. A toy robot that uses it is in `tests/fixture
 Rules:
 - A sim starts only with an explicit `SIM=<mode>` or a `sim*` goal. `ROS_DISTRO` never implies a sim.
 - No `SIM` and no hook for the goal: make stops while it reads the Makefile, before any recipe, with
-  `real robot: no launcher wired yet (needs robot_body HardwareBackend transport); use SIM=<modes> or make sim`.
+  `real robot: no launcher wired yet (needs robot_body HardwareBackend transport); use SIM=<m1|m2|...> or make sim`
+  (the list is the robot's `SIM_MODES`). `REAL_STATUS` and `REAL_LOGS` work like the other two: set = run, unset = this refusal.
+  The real commands are echoed (no `@`) so the operator sees what runs. A multi-line `REAL_*` prints like a plain recipe,
+  one line per command; a `\`-continuation survives when the value is text (command line), but GNU make folds it itself inside
+  a `define` body, so write one command per line there.
   Nothing runs: no docker, no port tool, no kill. (Make reports a failed parse as exit status 2; it is non-zero, as needed.)
-- A wrong `SIM` stops with `unknown SIM=x: valid: <SIM_MODES>`; a wrong `ROS_DISTRO` (with a sim) with
-  `unknown ROS_DISTRO=x: valid: <ROS_DISTROS>`. Neither check applies to goals outside the table, so `make help` always works.
+- A wrong `SIM` stops with `unknown SIM=x: valid: <SIM_MODES>` for every goal (even `make help SIM=x`), before any container
+  check; `SIM_CONTAINER` is required only for a valid container mode. A wrong `ROS_DISTRO` (with a sim) stops with
+  `unknown ROS_DISTRO=x: valid: <ROS_DISTROS>`; that check applies only to the goals of the table, so `make help` works.
 - A container sim (the default kind) is `terminate by port, ours only -> ensure the container -> start`, from `mk/sim_ctl.mk`.
   The API port, ROS domain and slot come from the profile through `robot_body.ports`. If the port is held by a process that
   does not carry our marker and launch token (for example the real robot on 8001), `terminate` reports `refused`,
@@ -38,7 +43,7 @@ Rules:
 | `REAL_RUN`, `REAL_TERMINATE`, `REAL_STATUS`, `REAL_LOGS` | no | commands of the real robot (unset: refused as above) |
 | `ROS_DISTRO` / `ROS_DISTROS` | no | default `humble` / valid `humble jazzy` |
 | `PY`, `DOCKER`, `RUN_PORT`, `ROS_DOMAIN`, `TERMINATE_PREFIX`, `LOG_LINES` | no | see `mk/sim_ctl.mk`; `DOCKER=echo` makes a dry test |
-| `BODY_DIR` | no | folder that holds `robot_body` (the include path is `$(BODY_DIR)/mk/robot.mk`) |
+| `ROBOT_BODY_DIR` | no | how a robot repo finds `robot_body` (the include path is `$(ROBOT_BODY_DIR)/mk/robot.mk`). `robot.mk` never reads or sets it, and never touches the repo's own `BODY_DIR` (`sim_ctl.mk` uses a private `SIM_CTL_BODY_DIR`) |
 
 Fragments it includes: `mk/sim_guard.mk` (`IS_RUNNING`, `SIM_GUARDED`, `DOCKER`, available to the repo's own mode files) and,
 for container modes, `mk/sim_ctl.mk` (with its targets under the prefix `simctl-`; `CTL_PREFIX`, `SLOT_ARG` and `DOCKER` are its
@@ -57,7 +62,7 @@ SIM_CMD_issac  = toy-serve --mode issac
 SIM_OWN_MODES  = symbolic                      # host process: the repo writes run-symbolic ... itself
 REAL_RUN       = ./real/launch.sh start        # later, when the HardwareBackend transport exists
 REAL_TERMINATE = ./real/launch.sh stop
-include $(BODY_DIR)/mk/robot.mk
+include $(ROBOT_BODY_DIR)/mk/robot.mk
 ```
 Extra build targets (images, installs) stay in the repo's own `mk/<mode>.mk`; those files may use `IS_RUNNING` and `SIM_GUARDED`.
 
