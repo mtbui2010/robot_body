@@ -1,0 +1,31 @@
+{
+  "_note": "Per-robot data of the demo. Robot names live here and in the script, never in the robot_body package (tests/test_lint.py scans only the package).",
+  "robots": [
+    {
+      "title": "kcare (11 joints)",
+      "profile": "kcare_robot_wt_robot-body-profile/profile/kcare.yaml",
+      "mjcf": "kcare_sim/sim/mjcf/kcare.xml",
+      "mjcf_dir_for_meshes": "kcare_sim/sim/urdf",
+      "add_floor": true,
+      "camera": {"azimuth": 150, "elevation": -12, "distance_x_extent": 1.5, "lookat_offset": [0, 0, 0.25]},
+      "lift": {"joint": "lift_joint", "to": 0.45},
+      "head_pan": {"joint": "head_joint1", "to": 0.4},
+      "head_nod": {"joint": "head_joint2", "center": -0.45, "amplitude": 0.3},
+      "arms_ready": {"joint1": 0.0, "joint2": 0.0, "joint3": 0.0, "joint4": 1.4, "joint5": 0.0, "joint6": 0.8, "joint7": 0.0},
+      "wave": {"joint": "joint7", "amplitude": 0.8, "extra": {}}
+    },
+    {
+      "title": "aiworker FFW-BG2 (19 joints)",
+      "profile": "aiworker_robot_wt_robot-body-adopt/profile/ffw_bg2.yaml",
+      "mjcf": "aiworker_robot/sim/third_party/robotis_mujoco_menagerie/robotis_ffw/scene_ffw_bg2.xml",
+      "mjcf_dir_for_meshes": null,
+      "add_floor": false,
+      "camera": {"azimuth": 150, "elevation": -12, "distance_x_extent": 3.0, "lookat_offset": [0, 0, 0.55]},
+      "lift": {"joint": "lift_joint", "to": -0.3},
+      "head_pan": {"joint": "head_joint1", "to": 0.4},
+      "head_nod": {"joint": "head_joint2", "center": 0.0, "amplitude": 0.3},
+      "arms_ready": {"arm_l_joint2": 0.15, "arm_l_joint4": -1.3, "arm_r_joint2": -0.15, "arm_r_joint4": -1.3},
+      "wave": {"joint": "arm_r_joint7", "amplitude": 0.8, "extra": {"arm_r_joint2": -1.2}}
+    }
+  ]
+}
