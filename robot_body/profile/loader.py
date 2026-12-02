@@ -133,7 +133,9 @@ def _joint(node: Any) -> JointSpec:
         lower=_fact(node.get("lower")), upper=_fact(node.get("upper")),
         home=_fact(node.get("home")),
         max_velocity=_optional_fact(node.get("max_velocity")),
-        max_step=_optional_fact(node.get("max_step")), gain=_optional_fact(node.get("gain")))
+        max_step=_optional_fact(node.get("max_step")), gain=_optional_fact(node.get("gain")),
+        damping=_optional_fact(node.get("damping")),  # actuator facts: absent = unknown
+        effort_limit=_optional_fact(node.get("effort_limit")))
 
 
 def _camera(node: Any) -> CameraSpec:

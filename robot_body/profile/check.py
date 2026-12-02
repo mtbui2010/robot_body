@@ -85,7 +85,8 @@ def _check_joint(spec: JointSpec) -> list[str]:
         out.append(f"{owner}: lower {low} must be below upper {high}")
     elif all(_is_number(v) for v in (low, high, home)) and not low <= home <= high:
         out.append(f"{owner}: home {home} outside limits [{low}, {high}]")
-    for key in ("max_velocity", "max_step"):  # optional, but when stated they must be positive
+    # optional, but when stated they must be positive
+    for key in ("max_velocity", "max_step", "damping", "effort_limit"):
         fact = spec.facts().get(key)
         stated = fact is not None and fact.value is not None
         if stated and not (_is_number(fact.value) and fact.value > 0):

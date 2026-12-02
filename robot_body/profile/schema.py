@@ -44,12 +44,15 @@ class JointSpec:
     max_velocity: Fact | None = None  # rad/s or m/s; None = not stated
     max_step: Fact | None = None  # largest target change per command
     gain: Fact | None = None  # position gain kp
+    damping: Fact | None = None  # PD damping kd (N*m*s/rad or N*s/m)
+    effort_limit: Fact | None = None  # largest actuator effort (N*m or N)
 
     def facts(self) -> dict[str, Fact]:
         """Every fact of the joint by field name (optional ones only when present)."""
         # optional facts are listed only when they exist
         pairs = {"lower": self.lower, "upper": self.upper, "home": self.home,
-                 "max_velocity": self.max_velocity, "max_step": self.max_step, "gain": self.gain}
+                 "max_velocity": self.max_velocity, "max_step": self.max_step, "gain": self.gain,
+                 "damping": self.damping, "effort_limit": self.effort_limit}
         return {key: fact for key, fact in pairs.items() if fact is not None}
 
 

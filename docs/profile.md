@@ -14,7 +14,7 @@ name: demo
 extends: base.yaml            # optional: child overrides per key; joints/cameras merge by name
 joints:                       # ORDER = /joint_states order (the index is part of the contract)
   - {name: lift, kind: prismatic, unit: m, lower: {value: 0.1, source: sourced, ref: "x.xml:9"}, upper: ..., home: ...,
-     max_velocity: ..., max_step: ..., gain: ...}      # last three optional
+     max_velocity: ..., max_step: ..., gain: ..., damping: ..., effort_limit: ...}  # all optional
 poses: {folded: {lift: 0.2}}  # named poses beyond home (plain numbers, must stay inside the limits)
 cameras: [{name: cam, topic: {...}, size_wh: {...}}]
 contract: {joint_states_topic: {...}, command_topic: {...}, ros_profiles: {...}}   # all facts
@@ -49,7 +49,7 @@ limits, home or gains. The profile therefore adds them and only references the r
 | `contract.command_topic` | `CommandChannelSpec.topic` (contract/bus.py:82) | same string |
 | `contract.ros_profiles` | `connect/ros/profiles/<distro>.yaml` | referenced BY NAME; types and QoS stay there |
 | `joints[].name` order | `JointState.names` (contract/bus.py:75) | the order a robot reports |
-| `joints[].lower/upper/home/max_*/gain` | none | new: limits, home pose and gains had no home in the brain |
+| `joints[].lower/upper/home/max_*/gain/damping/effort_limit` | none | new: limits, home pose and gains had no home in the brain |
 | `poses` | none | new |
 | `ports.slot` | none | new (docs/ports.md) |
 | `capabilities` | NOT the pack `capabilities` (robot_agent contract/manifest.py:41,159-163,206-208: a dict of hardware features, e.g. `{base: true, arms: 1, hands: [right], lift: true}`, fixture tests/fixtures/contract/manifest_kaair.yaml:5-6) | different thing: here a set of names from `robot_body/capabilities.py` that the robot needs from a BACKEND (`camera`, ...); checked against the backend at `load_world`; the pack dict stays in the pack and is not copied |
