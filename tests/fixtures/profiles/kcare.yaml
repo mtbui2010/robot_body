@@ -1,0 +1,283 @@
+# Test copy of the first robot's profile; the real one lives in its robot repo.
+name: kcare
+extends: null
+joints:
+- name: lift_joint
+  kind: prismatic
+  unit: m
+  lower:
+    value: 0.1065
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:97
+  upper:
+    value: 0.67
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:97
+  home:
+    value: 0.17
+    source: sourced
+    ref: kcare_sim/sim/scripts/house_bridge.py:114 (q0 lift)
+  gain:
+    value: 30000
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:314 (actuator lift kp)
+  max_velocity:
+    value: 0.08
+    source: assumed
+    ref: 'kcare_sim/sim/scripts/house_bridge.py:71 (SPEED: the sim motion speed, not a hardware limit)'
+- name: head_joint1
+  kind: revolute
+  unit: rad
+  lower:
+    value: -1.58
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:243
+  upper:
+    value: 1.58
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:243
+  home:
+    value: 0.0
+    source: sourced
+    ref: kcare_sim/sim/scripts/house_bridge.py:114 (q0 head_joint1)
+  gain:
+    value: 50
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:314 (actuator head_pan kp)
+  max_velocity:
+    value: 1.0
+    source: assumed
+    ref: 'kcare_sim/sim/scripts/house_bridge.py:71 (SPEED: the sim motion speed, not a hardware limit)'
+- name: head_joint2
+  kind: revolute
+  unit: rad
+  lower:
+    value: -1.58
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:248
+  upper:
+    value: 1.58
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:248
+  home:
+    value: -0.698132
+    source: sourced
+    ref: kcare_sim/sim/scripts/house_bridge.py:114 (q0 head_joint2 = -40 deg)
+  gain:
+    value: 50
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:314 (actuator head_tilt kp)
+  max_velocity:
+    value: 1.0
+    source: assumed
+    ref: 'kcare_sim/sim/scripts/house_bridge.py:71 (SPEED: the sim motion speed, not a hardware limit)'
+- name: joint1
+  kind: revolute
+  unit: rad
+  lower:
+    value: -6.28319
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:107
+  upper:
+    value: 6.28319
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:107
+  home:
+    value: 1.570796
+    source: sourced
+    ref: kcare_sim/sim/scripts/house_bridge.py:114-116 (q0, degrees converted to rad)
+  gain:
+    value: 2000
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:314 (actuator joint1 kp)
+- name: joint2
+  kind: revolute
+  unit: rad
+  lower:
+    value: -2.059
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:112
+  upper:
+    value: 2.0944
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:112
+  home:
+    value: 0.0
+    source: sourced
+    ref: kcare_sim/sim/scripts/house_bridge.py:114-116 (q0, degrees converted to rad)
+  gain:
+    value: 2000
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:314 (actuator joint2 kp)
+- name: joint3
+  kind: revolute
+  unit: rad
+  lower:
+    value: -6.28319
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:117
+  upper:
+    value: 6.28319
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:117
+  home:
+    value: 0.349066
+    source: sourced
+    ref: kcare_sim/sim/scripts/house_bridge.py:114-116 (q0, degrees converted to rad)
+  gain:
+    value: 1500
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:314 (actuator joint3 kp)
+- name: joint4
+  kind: revolute
+  unit: rad
+  lower:
+    value: -0.19198
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:122
+  upper:
+    value: 3.927
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:122
+  home:
+    value: 0.20944
+    source: sourced
+    ref: kcare_sim/sim/scripts/house_bridge.py:114-116 (q0, degrees converted to rad)
+  gain:
+    value: 1500
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:314 (actuator joint4 kp)
+- name: joint5
+  kind: revolute
+  unit: rad
+  lower:
+    value: -6.28319
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:127
+  upper:
+    value: 6.28319
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:127
+  home:
+    value: -0.698132
+    source: sourced
+    ref: kcare_sim/sim/scripts/house_bridge.py:114-116 (q0, degrees converted to rad)
+  gain:
+    value: 800
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:314 (actuator joint5 kp)
+- name: joint6
+  kind: revolute
+  unit: rad
+  lower:
+    value: -1.69297
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:132
+  upper:
+    value: 3.14159
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:132
+  home:
+    value: 1.692969
+    source: sourced
+    ref: kcare_sim/sim/scripts/house_bridge.py:114-116 (q0, degrees converted to rad)
+  gain:
+    value: 800
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:314 (actuator joint6 kp)
+- name: joint7
+  kind: revolute
+  unit: rad
+  lower:
+    value: -6.28319
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:137
+  upper:
+    value: 6.28319
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:137
+  home:
+    value: -0.174533
+    source: sourced
+    ref: kcare_sim/sim/scripts/house_bridge.py:114-116 (q0, degrees converted to rad)
+  gain:
+    value: 800
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:314 (actuator joint7 kp)
+- name: virtual_gripper_joint
+  kind: prismatic
+  unit: m
+  lower:
+    value: 0.0
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:219
+  upper:
+    value: 0.1
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:219
+  home:
+    value: 0.1
+    source: sourced
+    ref: kcare_sim/sim/scripts/house_bridge.py:114-115 (q0 gripper open)
+  gain:
+    value: 1000
+    source: sourced
+    ref: kcare_sim/sim/mjcf/kcare.xml:314 (actuator gripper kp)
+  max_velocity:
+    value: 0.05
+    source: assumed
+    ref: 'kcare_sim/sim/scripts/house_bridge.py:71 (SPEED: the sim motion speed, not a hardware limit)'
+poses:
+  mjcf_home:
+    lift_joint: 0.2
+    head_joint1: 0.0
+    head_joint2: 0.0
+    joint1: 0.0
+    joint2: 0.261799
+    joint3: 0.0
+    joint4: 0.261799
+    joint5: -3.14159
+    joint6: 0.0
+    joint7: 0.0
+    virtual_gripper_joint: 0.1
+cameras:
+- name: femto_color
+  topic:
+    value: /femto/color/image_raw
+    source: sourced
+    ref: kcare_sim/sim/scripts/house_bridge.py:11
+  size_wh:
+    value: null
+    source: assumed
+    ref: not read yet
+- name: hand_color
+  topic:
+    value: /hand/camera/color/image_raw/compressed
+    source: sourced
+    ref: kcare_sim/sim/scripts/house_bridge.py:12
+  size_wh:
+    value: null
+    source: assumed
+    ref: not read yet
+contract:
+  ros_profiles:
+    value:
+    - humble
+    - jazzy
+    source: sourced
+    ref: robot_agent connect/ros/profiles/{humble,jazzy}.yaml (by name)
+  joint_states_topic:
+    value: /joint_states
+    source: sourced
+    ref: kcare_sim/sim/scripts/house_bridge.py:10
+  command_topic:
+    value: /sim/arm_servo
+    source: sourced
+    ref: kcare_sim/sim/scripts/house_bridge.py:20
+ports:
+  slot:
+    value: 0
+    source: sourced
+    ref: 'robot_body BRIEF.md ports formula (owner, 2026-12-02): this robot is slot 0'
+capabilities:
+- camera

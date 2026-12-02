@@ -1,0 +1,3 @@
+# Broken on purpose: `python -m robot_body.profile check` must reject it.
+name: cycle_b
+extends: broken_cycle_a.yaml

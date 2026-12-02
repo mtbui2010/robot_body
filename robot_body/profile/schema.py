@@ -1,0 +1,113 @@
+"""RobotProfile as data: frozen dataclasses. Every value is a Fact (value + where it came from)."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Mapping
+
+SOURCES = ("sourced", "assumed")  # the only origins a fact may claim
+UNITS = ("rad", "m")  # SI units a joint position may use
+KIND_UNIT = {"revolute": "rad", "prismatic": "m"}  # joint kind -> its unit
+
+
+class ProfileError(ValueError):
+    """The profile is unreadable or breaks a rule; the message lists every reason."""
+
+
+@dataclass(frozen=True)
+class Fact:
+    """One value with its origin; value None means unknown (the feature stays off, never guessed)."""
+
+    value: Any
+    source: str  # "sourced" or "assumed"; anything else is rejected by the checker
+    ref: str  # file:line or URL when sourced; the note when assumed
+
+    @property
+    def assumed(self) -> bool:
+        """True when the value is our guess, not read from a source."""
+        return self.source == "assumed"
+
+    def to_dict(self) -> dict:
+        """The yaml/json form {value, source, ref}."""
+        return {"value": self.value, "source": self.source, "ref": self.ref}
+
+
+@dataclass(frozen=True)
+class JointSpec:
+    """One joint: kind, unit, limits, home and optional per-joint limits."""
+
+    name: str
+    kind: str  # "revolute" or "prismatic"
+    unit: str  # "rad" or "m"
+    lower: Fact
+    upper: Fact
+    home: Fact
+    max_velocity: Fact | None = None  # rad/s or m/s; None = not stated
+    max_step: Fact | None = None  # largest target change per command
+    gain: Fact | None = None  # position gain kp
+
+    def facts(self) -> dict[str, Fact]:
+        """Every fact of the joint by field name (optional ones only when present)."""
+        pairs = {"lower": self.lower, "upper": self.upper, "home": self.home,
+                 "max_velocity": self.max_velocity, "max_step": self.max_step, "gain": self.gain}
+        return {key: fact for key, fact in pairs.items() if fact is not None}
+
+
+@dataclass(frozen=True)
+class CameraSpec:
+    """One camera the robot offers."""
+
+    name: str
+    topic: Fact
+    size_wh: Fact
+
+
+@dataclass(frozen=True)
+class RobotProfile:
+    """The robot as data. Joint ORDER is the /joint_states order (the index is part of the contract)."""
+
+    name: str
+    extends: str | None
+    joints: tuple[JointSpec, ...]
+    poses: Mapping[str, Mapping[str, float]] = field(default_factory=dict)  # named poses beyond home
+    cameras: tuple[CameraSpec, ...] = ()
+    contract: Mapping[str, Fact] = field(default_factory=dict)  # topic names, rates; ROS types stay elsewhere
+    ports: Mapping[str, Fact] = field(default_factory=dict)  # {slot: Fact}
+    capabilities: frozenset[str] = frozenset()
+    allow_assumed_limits: bool = False
+
+    def joint(self, name: str) -> JointSpec:
+        """The joint called `name`; ProfileError when there is none."""
+        for spec in self.joints:
+            if spec.name == name:
+                return spec
+        raise ProfileError(f"no joint named {name!r}")
+
+    def names(self) -> list[str]:
+        """Joint names in contract order."""
+        return [spec.name for spec in self.joints]
+
+    def limits(self) -> dict[str, tuple[float, float]]:
+        """{name: (lower, upper)} from the limit facts."""
+        return {spec.name: (spec.lower.value, spec.upper.value) for spec in self.joints}
+
+    def to_dict(self) -> dict:
+        """A plain, deterministic dict (the json form of `check --json`)."""
+        return {
+            "name": self.name,
+            "extends": self.extends,
+            "joints": [_joint_dict(spec) for spec in self.joints],
+            "poses": {key: dict(sorted(pose.items())) for key, pose in sorted(self.poses.items())},
+            "cameras": [{"name": cam.name, "topic": cam.topic.to_dict(), "size_wh": cam.size_wh.to_dict()}
+                        for cam in self.cameras],
+            "contract": {key: fact.to_dict() for key, fact in sorted(self.contract.items())},
+            "ports": {key: fact.to_dict() for key, fact in sorted(self.ports.items())},
+            "capabilities": sorted(self.capabilities),
+            "allow_assumed_limits": self.allow_assumed_limits,
+        }
+
+
+def _joint_dict(spec: JointSpec) -> dict:
+    """One joint as a plain dict."""
+    out = {"name": spec.name, "kind": spec.kind, "unit": spec.unit}
+    out.update({key: fact.to_dict() for key, fact in spec.facts().items()})
+    return out

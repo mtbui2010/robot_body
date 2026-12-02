@@ -1,0 +1,24 @@
+# Broken on purpose: `python -m robot_body.profile check` must reject it.
+name: broken
+extends: null
+joints:
+- name: a
+  kind: revolute
+  unit: rad
+  lower:
+    value: -1.0
+    source: sourced
+    ref: tests/fixtures/profiles (test data)
+  upper:
+    value: 1.0
+    source: sourced
+    ref: tests/fixtures/profiles (test data)
+  home:
+    value: 2.0
+    source: sourced
+    ref: tests/fixtures/profiles (test data)
+poses: {}
+cameras: []
+contract: {}
+ports: {}
+capabilities: []
