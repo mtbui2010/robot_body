@@ -176,3 +176,17 @@ def test_port_is_not_read_for_goals_other_than_terminate():
     lazy = "PORT=$(error PORT was read too early)"
     out = make("help", "SIM=bogus", lazy)
     assert "unknown SIM=bogus" in out.stderr and "read too early" not in out.stderr, out.stderr
+
+
+def test_a_default_port_of_the_repo_is_never_a_terminate_port(tmp_path):
+    """A repo's own `PORT ?= n` default must not leak into `make terminate`: only a port the user gave counts."""
+    import subprocess
+    import sys
+    from toy_support import TOY
+    wrapper = tmp_path / "Makefile"
+    wrapper.write_text(f"PORT ?= 8287\ninclude {TOY}/Makefile\n")  # the repo's default, as kcare and aiworker have it
+    base = ["make", "-f", str(wrapper), "DOCKER=echo", f"PY={sys.executable}"]
+    bare = subprocess.run(base + ["terminate"], cwd=TOY, capture_output=True, text=True, timeout=60)
+    assert bare.returncode == 2 and "usage: make terminate" in (bare.stdout + bare.stderr), bare.stdout + bare.stderr
+    given = subprocess.run(base + ["-n", "terminate", "8286"], cwd=TOY, capture_output=True, text=True, timeout=60)
+    assert "8286" in given.stdout and "8287" not in given.stdout, given.stdout

@@ -26,8 +26,9 @@ TERMINATE_EXTRA := $(if $(filter $(TERMINATE_GOALS),$(MAKECMDGOALS)),$(filter-ou
 TERMINATE_BAD := $(strip $(foreach g,$(TERMINATE_EXTRA),$(if $(call is_digits,$(g)),,$(g))))
 $(if $(TERMINATE_BAD),$(error terminate takes port numbers, not: $(TERMINATE_BAD)))
 $(foreach p,$(TERMINATE_EXTRA),$(eval .PHONY: $(p))$(eval $(p):;@:))
-# lazy (=): a repo may compute PORT late from SIM; only the terminate recipe reads it
-TERMINATE_PORTS = $(strip $(TERMINATE_EXTRA) $(PORT))
+# lazy (=): a repo may compute PORT late from SIM; only the terminate recipe reads it.
+# Only a PORT the user gave (command line or environment) counts: a repo default (PORT ?= n) is never a terminate port
+TERMINATE_PORTS = $(strip $(TERMINATE_EXTRA) $(if $(filter command line environment override,$(origin PORT)),$(PORT)))
 # SIM_MODES joined with | so the refusal names the robot's own modes
 EMPTY :=
 SPACE := $(EMPTY) $(EMPTY)
