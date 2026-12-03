@@ -2,7 +2,7 @@
 from toy_support import make
 
 NO_LAUNCHER = "real robot: no launcher wired yet (needs robot_body HardwareBackend transport); use SIM=<mujoco|issac|symbolic> or make sim"
-GOALS = ("run", "terminate", "status", "logs")
+GOALS = ("run", "status", "logs")  # terminate is separate: `make terminate PORT=n`, see below
 
 
 def test_no_sim_without_real_hook_stops_at_parse_time_for_every_goal():
@@ -14,7 +14,7 @@ def test_no_sim_without_real_hook_stops_at_parse_time_for_every_goal():
 
 
 def test_no_sim_with_real_hooks_runs_only_the_hook():
-    hooks = {"run": "echo real-start", "terminate": "echo real-stop", "status": "echo real-state", "logs": "echo real-log"}
+    hooks = {"run": "echo real-start", "status": "echo real-state", "logs": "echo real-log"}
     for goal, cmd in hooks.items():
         out = make(goal, f"REAL_{goal.upper()}={cmd}")
         assert out.returncode == 0, out.stderr
@@ -45,7 +45,7 @@ def test_sim_mujoco_run_is_terminate_then_ensure_then_start_with_the_profile_por
 
 
 def test_sim_goal_means_the_default_sim_and_same_commands_as_explicit_sim():
-    for sim_goal, goal in (("sim", "run"), ("sim-terminate", "terminate"), ("sim-status", "status"), ("sim-logs", "logs")):
+    for sim_goal, goal in (("sim", "run"), ("sim-status", "status"), ("sim-logs", "logs")):
         assert make(sim_goal).stdout == make(goal, "SIM=mujoco").stdout, sim_goal
         assert make(sim_goal).stdout != ""
 
@@ -93,13 +93,40 @@ def test_a_foreign_listener_on_the_api_port_stops_the_sim_and_is_never_killed(fo
     assert proc.poll() is None  # the foreign process is still alive
 
 
-def test_terminate_alone_also_refuses_a_foreign_listener(foreign_listener):
+# `make terminate PORT=n` (owner rule): stops WHATEVER listens on n, ignoring SIM, ROS_DISTRO and REAL_TERMINATE.
+def test_terminate_without_port_exits_2_and_kills_nothing(foreign_listener):
     port, proc = foreign_listener
-    out = make("terminate", "SIM=mujoco", f"RUN_PORT={port}", dry=False)
-    assert out.returncode != 0 and "refused" in out.stdout
-    assert proc.poll() is None
+    for args in (("terminate",), ("terminate", "SIM=mujoco", f"RUN_PORT={port}"), ("sim-terminate",)):
+        out = make(*args, dry=False)
+        assert out.returncode == 2 and "PORT is required" in out.stderr, (args, out.stderr)
+        assert proc.poll() is None  # nothing was stopped
 
 
-def test_a_free_port_is_not_an_error_at_the_terminate_step(free_port):
-    out = make("terminate", "SIM=mujoco", f"RUN_PORT={free_port}", dry=False)
-    assert out.returncode == 0, out.stdout + out.stderr
+def test_terminate_stops_a_foreign_listener_on_that_port_in_every_mode(foreign_listener):
+    port, proc = foreign_listener
+    out = make("terminate", f"PORT={port}", "SIM=bogus", "ROS_DISTRO=bogus", "REAL_TERMINATE=false", dry=False)
+    assert out.returncode == 0, out.stdout + out.stderr  # SIM / ROS_DISTRO / REAL_TERMINATE are ignored
+    assert proc.wait(timeout=10) == -15
+
+
+def test_sim_terminate_is_the_same_command(foreign_listener):
+    port, proc = foreign_listener
+    out = make("sim-terminate", f"PORT={port}", dry=False)
+    assert out.returncode == 0 and proc.wait(timeout=10) == -15, out.stdout + out.stderr
+
+
+def test_terminate_on_a_free_port_is_not_an_error(free_port):
+    out = make("terminate", f"PORT={free_port}", dry=False)
+    assert out.returncode == 0 and "nothing listening" in out.stdout, out.stdout + out.stderr
+
+
+def test_terminate_needs_no_launcher_and_no_container_tool():
+    out = make("terminate", "PORT=1")  # dry run: no REAL_TERMINATE, no docker, no simctl
+    assert out.returncode == 0, out.stderr
+    assert "robot_body.ports.owner kill --port '1'" in out.stdout
+    assert "docker" not in out.stdout and "echo exec" not in out.stdout and "inspect" not in out.stdout
+
+
+def test_run_does_not_need_port_and_keeps_its_own_ours_only_terminate():
+    out = make("run", "SIM=mujoco")
+    assert "ports.owner terminate --port" in out.stdout and "owner kill" not in out.stdout

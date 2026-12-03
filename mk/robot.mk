@@ -1,7 +1,8 @@
 # Shared robot commands: include this from a robot repo's thin Makefile AFTER setting its variables (docs/makefile.md).
-#   make run|terminate|status|logs            no SIM = the REAL robot: runs the repo's REAL_RUN / REAL_TERMINATE / REAL_STATUS / REAL_LOGS
-#   make run|terminate|status|logs SIM=<mode> the simulator of that mode (one of SIM_MODES)
-#   make sim|sim-terminate|sim-status|sim-logs the same with SIM=SIM_DEFAULT unless SIM is given
+#   make terminate PORT=<n>                    stop whatever listens on TCP port <n> (any robot, real or sim; PORT has no default)
+#   make run|status|logs                      no SIM = the REAL robot: runs the repo's REAL_RUN / REAL_STATUS / REAL_LOGS
+#   make run|status|logs SIM=<mode>           the simulator of that mode (one of SIM_MODES)
+#   make sim|sim-status|sim-logs              the same with SIM=SIM_DEFAULT unless SIM is given (sim-terminate = terminate)
 # A sim is chosen ONLY by SIM or by a sim-* goal: ROS_DISTRO never implies one. Wrong SIM / ROS_DISTRO stops with the valid values.
 # Robot repo sets: ROBOT, SIM_MODES, SIM_CONTAINER, SIM_CMD_<mode> (what serves the mode in the container) and, for the real robot,
 # REAL_RUN ... REAL_LOGS; optional: SIM_DEFAULT (mujoco), SLOT or PROFILE_FILE (slot from the profile), ROS_DISTRO(S), SIM_OWN_MODES.
@@ -15,8 +16,9 @@ SIM_DEFAULT ?= mujoco
 SIM_OWN_MODES ?=
 ROS_DISTRO ?= humble
 ROS_DISTROS ?= humble jazzy
-RUN_GOALS := run terminate status logs
-SIM_GOALS := sim sim-terminate sim-status sim-logs
+RUN_GOALS := run status logs
+SIM_GOALS := sim sim-status sim-logs
+TERMINATE_GOALS := terminate sim-terminate
 # SIM_MODES joined with | so the refusal names the robot's own modes
 EMPTY :=
 SPACE := $(EMPTY) $(EMPTY)
@@ -30,7 +32,9 @@ endif
 override SIM := $(SIM_SEL)
 
 # a SIM that is not a valid mode stops for ANY goal (also `make help SIM=x`), before the container branch is chosen
-ifneq ($(SIM),)
+# (except `make terminate`: it ignores SIM, so a stray SIM=x does not block it)
+TERMINATE_ONLY := $(and $(MAKECMDGOALS),$(if $(filter-out $(TERMINATE_GOALS),$(MAKECMDGOALS)),,yes))
+ifneq ($(and $(SIM),$(if $(TERMINATE_ONLY),,yes)),)
   ifeq ($(filter $(SIM),$(SIM_MODES)),)
     $(error unknown SIM=$(SIM): valid: $(SIM_MODES)$(if $(filter isaac isaaclab,$(SIM)), (spelled issac in this repo)))
   endif
@@ -41,7 +45,6 @@ ifneq ($(filter $(RUN_GOALS) $(SIM_GOALS),$(MAKECMDGOALS)),)
   ifeq ($(SIM),)
     # the real robot: each goal needs its own hook; without it nothing runs (no docker, no port, no kill)
     $(if $(filter run,$(MAKECMDGOALS)),$(if $(REAL_RUN),,$(error $(NO_LAUNCHER))))
-    $(if $(filter terminate,$(MAKECMDGOALS)),$(if $(REAL_TERMINATE),,$(error $(NO_LAUNCHER))))
     $(if $(filter status,$(MAKECMDGOALS)),$(if $(REAL_STATUS),,$(error $(NO_LAUNCHER))))
     $(if $(filter logs,$(MAKECMDGOALS)),$(if $(REAL_LOGS),,$(error $(NO_LAUNCHER))))
   else
@@ -51,9 +54,20 @@ ifneq ($(filter $(RUN_GOALS) $(SIM_GOALS),$(MAKECMDGOALS)),)
   endif
 endif
 
-.PHONY: $(RUN_GOALS) $(SIM_GOALS)
-sim: run
+.PHONY: $(RUN_GOALS) $(SIM_GOALS) $(TERMINATE_GOALS)
+
+# terminate: the same for every robot, mode and distro. It stops WHATEVER listens on PORT (no marker or token check:
+# the owner's explicit rule), so PORT is required and has no default. `run` keeps its own, safer restart (simctl-terminate
+# and the robot repo's terminate-<mode>); those targets never depend on this goal.
+TERMINATE_PY ?= $(or $(PY),python3)
+TERMINATE_BODY_DIR := $(abspath $(ROBOT_MK_DIR)..)
+TERMINATE_TOOL := env PYTHONPATH=$(TERMINATE_BODY_DIR) $(TERMINATE_PY) -m robot_body.ports.owner kill
 sim-terminate: terminate
+terminate:
+	@test -n "$(strip $(PORT))" || { echo "terminate: PORT is required, e.g. make terminate PORT=8201 (nothing was stopped)" >&2; exit 2; }
+	@echo "terminate: stopping whatever listens on port $(PORT)"
+	@$(TERMINATE_TOOL) --port '$(PORT)'
+sim: run
 sim-status: status
 sim-logs: logs
 
@@ -70,13 +84,11 @@ endef
 TAB := $(EMPTY)	$(EMPTY)
 real_recipe = $(eval $(1):$(NL)$(TAB)$(subst $(NL),$(NL)$(TAB),$(value REAL_$(2))))
 $(call real_recipe,run,RUN)
-$(call real_recipe,terminate,TERMINATE)
 $(call real_recipe,status,STATUS)
 $(call real_recipe,logs,LOGS)
 else ifneq ($(filter $(SIM),$(SIM_OWN_MODES)),)
 # a mode with its own targets (run-<mode> ...) written by the robot repo
 run: run-$(SIM)
-terminate: terminate-$(SIM)
 status: status-$(SIM)
 logs: logs-$(SIM)
 else
@@ -92,7 +104,6 @@ include $(ROBOT_MK_DIR)sim_ctl.mk
 simctl-ensure: simctl-terminate
 simctl-start: simctl-ensure
 run: simctl-run
-terminate: simctl-terminate
 status: simctl-status
 logs: simctl-logs
 endif
