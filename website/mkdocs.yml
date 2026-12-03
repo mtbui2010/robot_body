@@ -1,0 +1,62 @@
+site_name: robot_body
+site_description: "The shared body of a robot: its data, its backends, its safety layer and its run conventions."
+repo_url: https://github.com/mtbui2010/robot_body
+repo_name: mtbui2010/robot_body
+edit_uri: edit/main/website/docs/
+copyright: robot_body documentation
+extra_css:
+  - assets/fixed-diagram.css
+
+theme:
+  name: material
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - content.code.copy
+    - search.suggest
+    - toc.follow
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: teal
+      toggle:
+        icon: material/weather-night
+        name: Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: teal
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode
+  icon:
+    repo: fontawesome/brands/github
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+nav:
+  - Home: index.md
+  - A robot as data: profile.md
+  - Backends: backends.md
+  - Safety on the real robot: safety.md
+  - Ports and make run: ports-and-run.md
+  - Add a robot: add-a-robot.md
+  - Reference: reference.md
