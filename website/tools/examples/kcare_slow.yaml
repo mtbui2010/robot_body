@@ -1,0 +1,9 @@
+# A child profile: everything of the parent, except the lift speed (a new fact replaces the old one as a whole).
+name: kcare_slow
+extends: ../../../tests/fixtures/profiles/kcare.yaml
+joints:
+- name: lift_joint
+  max_velocity:
+    value: 0.03
+    source: assumed
+    ref: "demo: a slower lift for a first test; not a hardware number"
