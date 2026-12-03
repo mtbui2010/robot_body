@@ -1,4 +1,4 @@
-"""Doors other than ROS: the HTTP door for scene and camera routes."""
+"""Doors other than ROS: the HTTP door for scene, camera and (optional) motion routes."""
 from .http_door import HttpDoor, pil_encode
 
 # the names a robot repo imports

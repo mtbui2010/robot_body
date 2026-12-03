@@ -1,4 +1,4 @@
-"""HttpDoor: the scene and camera HTTP routes of a sim, served from any backend.
+"""HttpDoor: the scene, camera and (optional) motion HTTP routes of a sim, served from any backend.
 
 Routes (replies are JSON unless noted; every error is {"error": "..."}):
   GET  /health                -> {"ok": true, "scene", "sim_time"}
@@ -7,17 +7,21 @@ Routes (replies are JSON unless noted; every error is {"error": "..."}):
   POST /camera/<name>         -> {"rgb": base64 JPEG, "width", "height"}; unknown camera -> 404
   anything else               -> 404 {"error": "not found"}; a backend without a camera -> 501
 
+With `motion=` the door also serves joint state, tool pose and move commands (motion_routes.py).
+
 The door needs two things from the backend (`camera_frame(name)`, `sim_time()`) and four from the
 scene (`name`, `robot`, `camera_names()`, `items()`). Stdlib only; PIL loads at the first encode.
 """
 import base64
 import io
+import ipaddress
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from ..backend.errors import Unsupported
+from . import motion_routes
 
 DEFAULT_CAMERA = "overview"  # the snapshot camera when the query names none
 JPEG_QUALITY = 85  # the quality the recorded replies were made with
@@ -56,15 +60,27 @@ def send_json(request, obj, code=200):
 class HttpDoor:
     """A small HTTP server over a backend and a scene; one lock keeps reads off the physics."""
 
-    def __init__(self, backend, scene, lock=None, host="127.0.0.1", port=0, encode=pil_encode):
+    def __init__(self, backend, scene, lock=None, host="127.0.0.1", port=0, encode=pil_encode,
+                 motion=None, allow_remote_motion=False):
         self.backend = backend  # camera_frame(name) and sim_time()
         self.scene = scene  # name, robot, camera_names(), items()
         self.lock = lock or threading.Lock()  # share it with the thread that steps the backend
         self.host = host  # localhost unless the robot repo opens it up (a container sets 0.0.0.0)
         self.encode = encode  # (frame, "PNG" | "JPEG") -> bytes; tests inject a stub
+        self.motion = motion  # thread-safe motion provider; None: the motion routes do not exist
         self._server = ThreadingHTTPServer((host, port), self._handler_class())
+        if motion is not None and not allow_remote_motion:
+            self._refuse_remote()
         self.port = self._server.server_address[1]  # the real port when 0 was asked for
         self._thread = None  # set by start()
+
+    def _refuse_remote(self):
+        """Close and raise unless the bound address is loopback: these routes command the robot."""
+        address = self._server.server_address[0]  # the address really bound ("" means 0.0.0.0)
+        if not ipaddress.ip_address(address).is_loopback:
+            self._server.server_close()
+            raise ValueError(f"motion routes on non-loopback host {address} need "
+                             "allow_remote_motion=True")
 
     def start(self):
         """Serve in a background thread."""
@@ -121,6 +137,10 @@ class HttpDoor:
         """Answer one GET under the shared lock (a render and a physics step never overlap)."""
         # split the path from the query string
         url = urlparse(request.path)
+        if self.motion is not None and url.path in motion_routes.GET_ROUTES:
+            # without the lock: the provider guards itself
+            send_json(request, *motion_routes.get_reply(self.motion, url.path, url.query))
+            return
         with self.lock:
             if url.path == "/health":
                 send_json(request, self.health())
@@ -135,9 +155,14 @@ class HttpDoor:
                 send_json(request, {"error": "not found"}, 404)
 
     def handle_post(self, request):
-        """Answer one POST: only /camera/<name> exists; the request body is read and ignored."""
+        """Answer one POST: a motion command, or /camera/<name> (its body is read and ignored)."""
         # the path decides the route; the body is drained first
         url = urlparse(request.path)
+        if self.motion is not None and url.path in motion_routes.COMMANDS:
+            # without the lock: a move blocks while the physics steps under it
+            send_json(request, *motion_routes.post_reply(self.motion, url.path,
+                                                         request.headers, request.rfile))
+            return
         length = int(request.headers.get("Content-Length") or 0)
         if length:
             request.rfile.read(length)  # an unread body would corrupt the next request
