@@ -16,7 +16,7 @@ import fixed_diagram as fd  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]  # the robot_body checkout
 DOCS = ROOT / "website" / "docs"
-BASE = "https://github.com/mtbui2010/robot_body/blob/main/"  # no remote yet: link not checked
+BASE = "https://github.com/mtbui2010/robot_body/blob/5e851f2/"  # pinned: line numbers must match it
 
 
 def node(col, row, title, sub, kind="", href=None, code=None):
@@ -32,11 +32,11 @@ FIGS = {
             "p": node(0, 0, "People", "apps, fleet,\nteleop", href="#people"),
             "b": node(1, 0, "robot_agent", "plans and\ncommands", href="#brain"),
             "r": node(2, 0, "Robot repos", "skills, profile,\ncontainers", href="#robot-repos"),
-            "o": node(3, 0, "robot_body", "clips every\ncommand", "new", href="#body",
+            "o": node(3, 0, "robot_body", "backends,\nlimits", "new", href="#body",
                       code="robot_body/backend/base.py#L59-L96"),
             "w": node(4, 0, "World", "real robot\nor simulator", href="#world"),
         },
-        "edges": [["p", "b", "ask"], ["b", "r", "skills"], ["r", "o", "targets"], ["o", "w", "clipped"]],
+        "edges": [["p", "b", "ask"], ["b", "r", "skills"], ["r", "o", "sim", "dash"], ["o", "w", "clipped"]],
     },
     "backends": {  # one interface, many engines
         "cols": ["CALLER", "ONE INTERFACE", "IMPLEMENTATIONS", "LINK"],

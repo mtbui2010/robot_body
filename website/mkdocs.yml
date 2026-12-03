@@ -55,6 +55,7 @@ markdown_extensions:
 
 nav:
   - Home: index.md
+  - Where it fits: where-it-fits.md
   - A robot as data: profile.md
   - Backends: backends.md
   - Safety on the real robot: safety.md
