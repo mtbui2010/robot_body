@@ -1,0 +1,36 @@
+<!-- Generic test arm: a lift (slide), seven hinge joints j1..j7 and a free box. Not any real robot.
+     At the zero pose link7 sits at (0, 0.25, 0.56): shoulder offset +y, all links straight down. -->
+<mujoco model="arm7">
+  <compiler angle="radian"/>
+  <default><geom type="sphere" size="0.02" density="1000"/><joint armature="0.01"/></default>
+  <worldbody>
+    <body name="torso" pos="0 0 1.2">
+      <joint name="lift" type="slide" axis="0 0 1" range="-0.4 0"/>
+      <geom/>
+      <body name="link1" pos="0 0.2 0">
+        <joint name="j1" axis="0 1 0" range="-3.14 3.14"/><geom/>
+        <body name="link2" pos="0 0.05 0">
+          <joint name="j2" axis="1 0 0" range="-0.2 3.0"/><geom/>
+          <body name="link3" pos="0 0 -0.15">
+            <joint name="j3" axis="0 0 1" range="-3.14 3.14"/><geom/>
+            <body name="link4" pos="0 0 -0.15">
+              <joint name="j4" axis="0 1 0" range="-2.6 0.5"/><geom/>
+              <body name="link5" pos="0 0 -0.14">
+                <joint name="j5" axis="0 0 1" range="-3.14 3.14"/><geom/>
+                <body name="link6" pos="0 0 -0.11">
+                  <joint name="j6" axis="0 1 0" range="-1.6 1.6"/><geom/>
+                  <body name="link7" pos="0 0 -0.09">
+                    <joint name="j7" axis="1 0 0" range="-1.6 1.6"/><geom/>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+    <body name="box" pos="0.5 0 0.1">
+      <freejoint name="box_free"/><geom/>
+    </body>
+  </worldbody>
+</mujoco>
