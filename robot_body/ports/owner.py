@@ -1,8 +1,11 @@
 """Terminate by port: stop a listener only with OUR marker and launch token. Linux (/proc) only."""
 import argparse
 import os
+import pwd
+import re
 import secrets
 import signal
+import subprocess
 import sys
 import time
 
@@ -173,6 +176,97 @@ def _signal_all(pids, sig, port):
     return failed
 
 
+def _user_of(pid):
+    """Name of the user that owns `pid` (the uid number when it has no name); '?' if unreadable."""
+    try:
+        uid = os.stat("/proc/%d" % pid).st_uid  # the owner of the /proc entry is the process user
+    except OSError:  # exited meanwhile
+        return "?"
+    try:
+        return pwd.getpwuid(uid).pw_name
+    except KeyError:  # a uid without a passwd entry (for example inside a container)
+        return str(uid)
+
+
+def _comm_of(pid):
+    """The short process name (comm) of `pid`; '?' if unreadable."""
+    try:
+        with open("/proc/%d/comm" % pid, encoding="utf-8", errors="replace") as handle:
+            return handle.read().strip() or "?"
+    except OSError:  # exited meanwhile
+        return "?"
+
+
+def _docker_names():
+    """{full container id: name} from `docker ps`; {} when docker is absent, slow or failing."""
+    try:
+        done = subprocess.run(["docker", "ps", "--no-trunc", "--format", "{{.ID}} {{.Names}}"],
+                              capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.SubprocessError):  # no docker, no daemon access, or too slow
+        return {}
+    if done.returncode != 0:
+        return {}
+    pairs = (line.split(None, 1) for line in done.stdout.splitlines() if line.strip())
+    return {fields[0]: fields[1] for fields in pairs if len(fields) == 2}
+
+
+def container_of(pid, cgroup_file=None):
+    """The docker container name of `pid` (the 12-char id if docker cannot name it); None when
+    the cgroup shows no docker container. `cgroup_file` replaces /proc/<pid>/cgroup in tests."""
+    path = cgroup_file or "/proc/%d/cgroup" % pid
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            text = handle.read()
+    except OSError:  # a process of another user or one that exited
+        return None
+    found = re.search(r"docker[-/]([0-9a-f]{64})", text)  # docker/<id> or docker-<id>.scope
+    if not found:
+        return None
+    container_id = found.group(1)
+    return _docker_names().get(container_id) or container_id[:12]  # best effort name
+
+
+def describe_listener(port, pid, cgroup_file=None):
+    """One block for the person: port, pid, user, process name, short command, container."""
+    command = " ".join(" ".join(process_argv(pid)).split()) or "(command line unreadable)"
+    if len(command) > 100:
+        command = command[:97] + "..."
+    lines = ["port %d: pid %d user %s process %s" % (port, pid, _user_of(pid), _comm_of(pid)),
+             "  command: " + command]
+    container = container_of(pid, cgroup_file)
+    if container:
+        lines.append("  container: " + container)
+    return "\n".join(lines)
+
+
+def _wants_yes(flag):
+    """True when --yes was given or the environment has YES=1/true."""
+    return flag or os.environ.get("YES", "").strip().lower() in ("1", "true")
+
+
+def guard_by_port(port, grace=5.0, yes=False):
+    """The run guard: describe whoever holds `port`, then stop it only after an explicit yes.
+    0 = free or stopped, 1 = no tty and no yes (nothing killed), 4 = the person cancelled."""
+    pids, taken = listener_pids(port)
+    if not taken:  # nothing there: the run just continues, silently
+        return 0
+    for pid in pids:
+        print(describe_listener(port, pid))
+    if not pids:  # held by a process we cannot read: say so, never kill
+        print("port %d is held by a process this user cannot read" % port)
+        return 3
+    if not _wants_yes(yes):
+        if not (sys.stdin.isatty() and sys.stderr.isatty()):  # nobody to ask: never kill
+            print("to stop it: make terminate %d  (or YES=1 to stop without asking)" % port)
+            return 1
+        sys.stderr.write("stop it and continue? [s/y = stop, Enter = cancel] ")
+        sys.stderr.flush()
+        if sys.stdin.readline().strip().lower() not in ("s", "y"):
+            print("cancelled by the user")
+            return 4
+    return kill_by_port(port, grace)
+
+
 def kill_by_port(port, grace=5.0, dry_run=False):
     """Stop whatever listens on TCP `port` (no marker check: the owner's explicit rule).
     SIGTERM, wait up to `grace` seconds, then SIGKILL the survivors. Prints what it does;
@@ -219,7 +313,7 @@ def _terminate_command(args):
 
 def main(argv=None):
     """Entry used by mk/sim_ctl.mk: `terminate --port N --marker M [--token-file F] [--dry-run]`,
-    or `kill --port N [--grace S] [--dry-run]` (any listener: SIGTERM, then SIGKILL),
+    or `kill --port N [--grace S] [--dry-run] [--ask [--yes]]` (any listener),
     or `newtoken --file F` (prints nothing; the token goes to the file only)."""
     # two actions share one parser; each checks its own required options below
     parser = argparse.ArgumentParser(prog="python -m robot_body.ports.owner")
@@ -230,10 +324,14 @@ def main(argv=None):
     parser.add_argument("--file")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--grace", type=float, default=5.0)  # seconds before SIGKILL (kill only)
+    parser.add_argument("--ask", action="store_true")  # kill only: the run guard
+    parser.add_argument("--yes", action="store_true")  # with --ask: stop without asking
     args = parser.parse_args(argv)
     if args.action == "kill":  # any listener, no marker: what `make terminate PORT=n` runs
         if args.port is None:
             parser.error("kill needs --port")
+        if args.ask:  # describe the holder, ask, never kill without a yes
+            return guard_by_port(args.port, args.grace, args.yes)
         return kill_by_port(args.port, args.grace, args.dry_run)
     if args.action == "newtoken":  # the token goes to the file only, never to the terminal
         if not args.file:

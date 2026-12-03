@@ -147,3 +147,10 @@ Behaviour changes to tell users: `make run` (no SIM) is now the real robot (refu
 `tests/robot_mk/test_robot_mk.py` (golden `make -n` with `DOCKER=echo`): no SIM with and without hooks, `SIM=mujoco`, `make sim`,
 bad `SIM`, bad `ROS_DISTRO`, `ROS_DISTRO` alone, an own mode, and a foreign listener on the API port (a helper process that
 listens on a free port: the run is refused and the helper is still alive).
+
+## The run guard
+A robot repo's `run` restarts its OWN previous run silently (marker, token or pid logic). When the port is held by something else it
+calls `python -m robot_body.ports.owner kill --port <n> --ask` (needs `PYTHONPATH` of robot_body, like `make terminate`): the
+holder is described (pid, user, process, command, docker container), a person at a terminal answers `s`/`y` to stop it or Enter to
+cancel (exit 4), and a script without a terminal never kills (exit 1, prints `make terminate <port>`) unless `YES=1` or `--yes`
+is given. Details: `docs/ports.md`. `make terminate <port>` itself stays unconditional.

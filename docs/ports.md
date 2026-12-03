@@ -73,3 +73,16 @@ runs, else print the message. The robot repo sets `SIM_CONTAINER`, `SCENE_CALL` 
 its `terminate-mujoco`, `status-mujoco`, `logs-mujoco` (their `make -n` output is unchanged).
 
 Tests use `make -n` only; nothing is stopped or started. Default sim API port of slot 0: 8201 (mujoco), 8202 (issac), 8203 (symbolic); the real robot is on 8200.
+
+## The run guard: `owner kill --port P --ask [--yes] [--grace S]`
+Used by a robot repo at the step where a run finds its port held by a process that is NOT its own. The repo's own previous run
+is still restarted silently by its marker/pid logic; only a foreign holder reaches the guard.
+- No listener: exit 0, nothing printed.
+- Otherwise one block per listener: `port P: pid N user U process COMM`, `  command: ...` (about 100 chars) and, when
+  `/proc/<pid>/cgroup` shows a docker container, `  container: NAME` (from `docker ps`, the 12-char id if docker cannot name it;
+  a missing or failing docker never fails the guard).
+- stdin and stderr are a tty: it asks `stop it and continue? [s/y = stop, Enter = cancel]`. `s` or `y` (any case) stops it like plain
+  `kill` (SIGTERM, grace, SIGKILL) and exits 0 when the port is free; anything else exits 4 (`cancelled by the user`), nothing killed.
+- Not a tty: it never asks and never kills; it prints the block and `to stop it: make terminate <port>  (or YES=1 to stop without
+  asking)` and exits 1. `--yes` or the environment `YES=1`/`true` stops without asking.
+- A holder whose /proc entries are unreadable: exit 3, nothing killed. Plain `kill` without `--ask` is unchanged.
