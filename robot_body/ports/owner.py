@@ -1,15 +1,19 @@
 """Terminate by port: stop a listener only with OUR marker and launch token. Linux (/proc) only."""
 import argparse
+import grp
 import os
 import pwd
 import re
 import secrets
+import shlex
+import shutil
 import signal
 import subprocess
 import sys
 import time
 
 LAUNCH_KEY = "ROBOT_BODY_LAUNCH"  # env name of the per-launch secret handed to the sim
+REGROUPED_KEY = "ROBOT_BODY_REGROUPED"  # set on the rerun, so it happens only once
 
 
 def may_terminate(cmdline, marker, token=None):
@@ -299,6 +303,33 @@ def kill_by_port(port, grace=5.0, dry_run=False):
     return 0
 
 
+def _login_group():
+    """(gid, name) of the user's own primary group, as the user database says it."""
+    gid = pwd.getpwuid(os.getuid()).pw_gid
+    return gid, grp.getgrgid(gid).gr_name
+
+
+def _rerun_as_login_group(port, argv):
+    """Linux shows /proc/<pid>/fd only when uid AND gid match, so a shell under `newgrp docker`
+    cannot see the user's own listeners. When that is the case, run this tool again under the
+    user's login group (`sg`, no password for one's own group). None = no rerun is needed."""
+    if os.environ.get(REGROUPED_KEY):  # already rerun: never loop
+        return None
+    pids, taken = listener_pids(port)
+    if pids or not taken:  # readable, or free: nothing to work around
+        return None
+    gid, name = _login_group()
+    if os.getegid() == gid or not shutil.which("sg"):  # same group: truly another user
+        return None
+    module = [sys.executable, "-m", "robot_body.ports.owner"]
+    command = shlex.join(module + list(argv))
+    print("port %d: this shell's group cannot read the holder; retrying as group %s"
+          % (port, name),
+          flush=True)
+    env = dict(os.environ, **{REGROUPED_KEY: "1"})  # tells the rerun not to rerun again
+    return subprocess.call(["sg", name, "-c", command], env=env)
+
+
 def _terminate_command(args):
     """`terminate`: print the report; 1 = refused, 3 = port taken by an unreadable owner."""
     token = None
@@ -326,7 +357,12 @@ def main(argv=None):
     parser.add_argument("--grace", type=float, default=5.0)  # seconds before SIGKILL (kill only)
     parser.add_argument("--ask", action="store_true")  # kill only: the run guard
     parser.add_argument("--yes", action="store_true")  # with --ask: stop without asking
+    argv = sys.argv[1:] if argv is None else list(argv)
     args = parser.parse_args(argv)
+    if args.action != "newtoken" and args.port is not None:  # the port actions read /proc
+        rerun = _rerun_as_login_group(args.port, argv)
+        if rerun is not None:
+            return rerun
     if args.action == "kill":  # any listener, no marker: what `make terminate PORT=n` runs
         if args.port is None:
             parser.error("kill needs --port")

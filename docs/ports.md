@@ -86,3 +86,8 @@ is still restarted silently by its marker/pid logic; only a foreign holder reach
 - Not a tty: it never asks and never kills; it prints the block and `to stop it: make terminate <port>  (or YES=1 to stop without
   asking)` and exits 1. `--yes` or the environment `YES=1`/`true` stops without asking.
 - A holder whose /proc entries are unreadable: exit 3, nothing killed. Plain `kill` without `--ask` is unchanged.
+
+## A shell whose group is not yours (`newgrp docker`)
+Linux shows `/proc/<pid>/fd` only when uid and gid both match, so such a shell cannot see your own listeners.
+`kill`, `kill --ask` and `terminate` then run themselves once more under your login group (`sg <group>`, no password)
+and say so in one line. A listener of another user (root) is still reported as `unknown owner` and left alone.
