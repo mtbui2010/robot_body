@@ -169,3 +169,10 @@ def test_a_number_alone_is_not_a_goal_without_terminate():
 def test_run_does_not_need_port_and_keeps_its_own_ours_only_terminate():
     out = make("run", "SIM=mujoco")
     assert "ports.owner terminate --port" in out.stdout and "owner kill" not in out.stdout
+
+
+def test_port_is_not_read_for_goals_other_than_terminate():
+    """A repo's PORT may be computed late (from the SIM): `make terminate` reads it, every other goal must not."""
+    lazy = "PORT=$(error PORT was read too early)"
+    out = make("help", "SIM=bogus", lazy)
+    assert "unknown SIM=bogus" in out.stderr and "read too early" not in out.stderr, out.stderr
