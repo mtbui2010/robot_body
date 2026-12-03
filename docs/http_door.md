@@ -29,7 +29,7 @@ these paths are 404 like any unknown path. Units: rad, m, quaternion `(x, y, z, 
 
 | Request | Reply |
 |---|---|
-| `GET /joint_states` | `{"joints": {name: position}}` |
+| `GET /joint_states` | `{"joints": {name: position}}`, plus `"commands"` when the provider has them (below) |
 | `GET /tool_pose?arm=N` | `{"arm", "frame": "base", "position", "quaternion"}`; no arm: 400 |
 | `POST /move_joints` `{"targets": {joint: value}, "speed_scale"}` | 200 with `R` |
 | `POST /move_cartesian` `{"arm", "position", "quaternion", "speed_scale"}` | 200 with `R` |
@@ -42,6 +42,10 @@ The provider the robot repo writes has `joint_state()`, `tool_pose(arm)` -> `{"p
 `ValueError` for bad input (unknown arm or joint). It must be thread-safe: the door calls it **without** the door
 lock, from several threads at once, because a move blocks while the physics steps under that lock. Joint limits,
 reachability and what a second move does while one runs are the provider's job; the door has no stop route.
+
+Optional: `joint_commands()` -> `{joint: commanded target}` of the joints no move is using (`None` or no method: the
+`commands` key is left out). A joint resting away from its command stopped short of it, for example a gripper that
+closed onto an object.
 
 Refusals (the provider is not called):
 

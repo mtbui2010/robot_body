@@ -6,6 +6,7 @@ blocks while the physics steps under that lock. Switched off by building the doo
 
 Provider: joint_state(), tool_pose(arm), move_joints(targets, speed_scale),
 move_cartesian(arm, position, quaternion, speed_scale); bad input raises ValueError (400).
+Optional: joint_commands() -> {joint: commanded target} of the joints at rest, or None.
 """
 import json
 import math
@@ -52,9 +53,18 @@ def get_reply(provider, path, query):
 
 
 def _joint_states(provider):
-    joints = provider.joint_state()  # {joint name: position}
-    # plain floats for the JSON writer
-    return {"joints": {name: float(value) for name, value in joints.items()}}
+    reply = {"joints": _floats(provider.joint_state())}
+    # optional: what the resting joints were told to go to (the evidence for a stopped gripper)
+    read = getattr(provider, "joint_commands", None)
+    commands = read() if read else None
+    if commands is not None:
+        reply["commands"] = _floats(commands)
+    return reply
+
+
+def _floats(values):
+    """{joint name: value} as plain floats for the JSON writer."""
+    return {name: float(value) for name, value in values.items()}
 
 
 def _tool_pose(provider, query):
