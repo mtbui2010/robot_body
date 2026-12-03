@@ -98,7 +98,7 @@ def test_terminate_without_port_exits_2_and_kills_nothing(foreign_listener):
     port, proc = foreign_listener
     for args in (("terminate",), ("terminate", "SIM=mujoco", f"RUN_PORT={port}"), ("sim-terminate",)):
         out = make(*args, dry=False)
-        assert out.returncode == 2 and "PORT is required" in out.stderr, (args, out.stderr)
+        assert out.returncode == 2 and "usage: make terminate <port> [<port>...]" in out.stderr, (args, out.stderr)
         assert proc.poll() is None  # nothing was stopped
 
 
@@ -123,8 +123,47 @@ def test_terminate_on_a_free_port_is_not_an_error(free_port):
 def test_terminate_needs_no_launcher_and_no_container_tool():
     out = make("terminate", "PORT=1")  # dry run: no REAL_TERMINATE, no docker, no simctl
     assert out.returncode == 0, out.stderr
-    assert "robot_body.ports.owner kill --port '1'" in out.stdout
+    assert "robot_body.ports.owner kill --port " in out.stdout
     assert "docker" not in out.stdout and "echo exec" not in out.stdout and "inspect" not in out.stdout
+
+
+# positional ports: `make terminate 8202 8209` (PORT=<n> stays as an alias)
+def test_terminate_takes_positional_ports_in_order(foreign_listener):
+    port, proc = foreign_listener
+    out = make("terminate", str(port), "SIM=bogus", dry=False)
+    assert out.returncode == 0 and proc.wait(timeout=10) == -15, out.stdout + out.stderr
+
+
+def test_terminate_with_several_ports_handles_each_one(foreign_listener, free_port):
+    port, proc = foreign_listener
+    out = make("terminate", str(free_port), str(port), dry=False)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert out.stdout.index(f"port {free_port}") < out.stdout.index(f"port {port}")  # in the order given
+    assert proc.wait(timeout=10) == -15
+
+
+def test_terminate_refuses_bad_ports_before_killing_anything(foreign_listener):
+    port, proc = foreign_listener
+    for bad in ("0", "65536", "99999999999999999999"):
+        out = make("terminate", str(port), bad, dry=False)
+        assert out.returncode == 2 and "nothing was stopped" in out.stderr, (bad, out.stderr)
+        assert proc.poll() is None  # the valid port was not touched either
+
+
+def test_terminate_with_a_non_number_goal_is_an_error():
+    for extra in ("abc", "8201x", "run"):
+        out = make("terminate", extra)
+        assert out.returncode != 0 and "terminate takes port numbers" in out.stderr, (extra, out.stderr)
+
+
+def test_a_typo_goal_is_still_an_error_no_catch_all_rule():
+    out = make("instal")
+    assert out.returncode != 0 and "No rule to make target" in out.stderr
+
+
+def test_a_number_alone_is_not_a_goal_without_terminate():
+    out = make("8201")
+    assert out.returncode != 0 and "No rule to make target" in out.stderr
 
 
 def test_run_does_not_need_port_and_keeps_its_own_ours_only_terminate():

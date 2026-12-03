@@ -31,7 +31,7 @@ Slot 10 is refused: the ROS domain would pass 232. The robot repo's profile says
 - `may_terminate(cmdline, marker)` is the pure decision: true only if `marker` is exactly one element of
   `cmdline` (argv followed by `KEY=value` env entries). A substring, an empty marker, an empty or non-list
   command line all give False.
-- `python -m robot_body.ports.owner kill --port P [--grace S] [--dry-run]` is what `make terminate PORT=P` runs. It stops WHATEVER
+- `python -m robot_body.ports.owner kill --port P [--grace S] [--dry-run]` is what `make terminate P` runs. It stops WHATEVER
   listens on P: no marker, no token (the owner's explicit decision; `run` never uses it). It prints one line per listener, sends
   SIGTERM, waits up to S seconds (default 5) for the port to close, then SIGKILLs the survivors. Exit 0 = nothing listened or the
   port is free at the end; 1 = a listener survived or could not be signalled (another user or root: no sudo, no docker fallback);
@@ -62,7 +62,7 @@ Included or used with `-f` by a robot repo. The robot repo owns the container an
 | Target | Does |
 |---|---|
 | `run` | `terminate`, then `ensure`, then `start` (in this order) |
-| `terminate` | stop the listener on the API port if it carries our marker (the restart step of `run`; the shared `make terminate PORT=n` is separate, see docs/makefile.md) |
+| `terminate` | stop the listener on the API port if it carries our marker (the restart step of `run`; the shared `make terminate <port>` is separate, see docs/makefile.md) |
 | `ensure` | check the container runs (it is brought up by the robot repo, not here) |
 | `start` | `docker exec -d` the sim with the marker and the ROS domain |
 | `status` / `logs` | `docker ps` / `docker logs` for `SIM_CONTAINER` |

@@ -1,5 +1,5 @@
 # Shared robot commands: include this from a robot repo's thin Makefile AFTER setting its variables (docs/makefile.md).
-#   make terminate PORT=<n>                    stop whatever listens on TCP port <n> (any robot, real or sim; PORT has no default)
+#   make terminate <port> [<port>...]          stop whatever listens on those TCP ports (any robot, real or sim; PORT=<n> also works; no default)
 #   make run|status|logs                      no SIM = the REAL robot: runs the repo's REAL_RUN / REAL_STATUS / REAL_LOGS
 #   make run|status|logs SIM=<mode>           the simulator of that mode (one of SIM_MODES)
 #   make sim|sim-status|sim-logs              the same with SIM=SIM_DEFAULT unless SIM is given (sim-terminate = terminate)
@@ -19,6 +19,14 @@ ROS_DISTROS ?= humble jazzy
 RUN_GOALS := run status logs
 SIM_GOALS := sim sim-status sim-logs
 TERMINATE_GOALS := terminate sim-terminate
+# terminate takes port numbers as extra goals (`make terminate 8202 8209`); PORT=<n> is an alias. No catch-all `%:` rule,
+# so a typo like `make instal` still fails: only the numeric goals get a no-op target.
+is_digits = $(if $(strip $(1)),$(if $(strip $(subst 0,,$(subst 1,,$(subst 2,,$(subst 3,,$(subst 4,,$(subst 5,,$(subst 6,,$(subst 7,,$(subst 8,,$(subst 9,,$(1)))))))))))),,yes))
+TERMINATE_EXTRA := $(if $(filter $(TERMINATE_GOALS),$(MAKECMDGOALS)),$(filter-out $(TERMINATE_GOALS),$(MAKECMDGOALS)))
+TERMINATE_BAD := $(strip $(foreach g,$(TERMINATE_EXTRA),$(if $(call is_digits,$(g)),,$(g))))
+$(if $(TERMINATE_BAD),$(error terminate takes port numbers, not: $(TERMINATE_BAD)))
+$(foreach p,$(TERMINATE_EXTRA),$(eval .PHONY: $(p))$(eval $(p):;@:))
+TERMINATE_PORTS := $(strip $(TERMINATE_EXTRA) $(PORT))
 # SIM_MODES joined with | so the refusal names the robot's own modes
 EMPTY :=
 SPACE := $(EMPTY) $(EMPTY)
@@ -33,7 +41,7 @@ override SIM := $(SIM_SEL)
 
 # a SIM that is not a valid mode stops for ANY goal (also `make help SIM=x`), before the container branch is chosen
 # (except `make terminate`: it ignores SIM, so a stray SIM=x does not block it)
-TERMINATE_ONLY := $(and $(MAKECMDGOALS),$(if $(filter-out $(TERMINATE_GOALS),$(MAKECMDGOALS)),,yes))
+TERMINATE_ONLY := $(and $(MAKECMDGOALS),$(filter $(TERMINATE_GOALS),$(MAKECMDGOALS)))
 ifneq ($(and $(SIM),$(if $(TERMINATE_ONLY),,yes)),)
   ifeq ($(filter $(SIM),$(SIM_MODES)),)
     $(error unknown SIM=$(SIM): valid: $(SIM_MODES)$(if $(filter isaac isaaclab,$(SIM)), (spelled issac in this repo)))
@@ -64,9 +72,18 @@ TERMINATE_BODY_DIR := $(abspath $(ROBOT_MK_DIR)..)
 TERMINATE_TOOL := env PYTHONPATH=$(TERMINATE_BODY_DIR) $(TERMINATE_PY) -m robot_body.ports.owner kill
 sim-terminate: terminate
 terminate:
-	@test -n "$(strip $(PORT))" || { echo "terminate: PORT is required, e.g. make terminate PORT=8201 (nothing was stopped)" >&2; exit 2; }
-	@echo "terminate: stopping whatever listens on port $(PORT)"
-	@$(TERMINATE_TOOL) --port '$(PORT)'
+	@ports="$(TERMINATE_PORTS)"; \
+	[ -n "$$ports" ] || { echo "usage: make terminate <port> [<port>...]   (or PORT=<n>; nothing was stopped)" >&2; exit 2; }; \
+	for p in $$ports; do \
+	  case $$p in ''|*[!0-9]*) echo "terminate: '$$p' is not a port number (nothing was stopped)" >&2; exit 2;; esac; \
+	  { [ "$$p" -ge 1 ] && [ "$$p" -le 65535 ]; } 2>/dev/null || { echo "terminate: port $$p is outside 1..65535 (nothing was stopped)" >&2; exit 2; }; \
+	done; \
+	rc=0; \
+	for p in $$ports; do \
+	  echo "terminate: stopping whatever listens on port $$p"; \
+	  $(TERMINATE_TOOL) --port $$p || rc=$$?; \
+	done; \
+	exit $$rc
 sim: run
 sim-status: status
 sim-logs: logs
