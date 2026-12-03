@@ -1,5 +1,6 @@
 site_name: robot_body
 site_description: "The shared body of a robot: its data, its backends, its safety layer and its run conventions."
+site_url: https://mtbui2010.github.io/robot_body/
 repo_url: https://github.com/mtbui2010/robot_body
 repo_name: mtbui2010/robot_body
 edit_uri: edit/main/website/docs/
