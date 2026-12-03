@@ -4,11 +4,13 @@ Run from the repo root:  python3 website/tools/gen_figures.py [--check-built SIT
 A page holds  <!--fig:NAME-->...<!--/fig-->  and this script replaces the middle with the inline SVG of FIGS[NAME].
 Uses the block-diagram skill script (see FD below).
 """
+import os
 import re
 import sys
 from pathlib import Path
 
-FD = Path("/media/cwroh-b/ws/workdir/claude-kit_wt_block-diagram-links/plugins/kit-dev/skills/block-diagram/scripts")
+# where the block-diagram skill script lives: BLOCK_DIAGRAM_DIR, else a claude-kit checkout next to this repo
+FD = Path(os.environ.get("BLOCK_DIAGRAM_DIR") or Path(__file__).resolve().parents[3] / "claude-kit/plugins/kit-dev/skills/block-diagram/scripts")
 sys.path.insert(0, str(FD))
 import fixed_diagram as fd  # noqa: E402
 
