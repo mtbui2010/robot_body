@@ -54,3 +54,23 @@ def test_no_rerun_without_sg(world, monkeypatch):
     monkeypatch.setattr(owner.shutil, "which", lambda name: None)
     assert owner.main(["kill", "--port", "8287"]) == 3
     assert world.calls == []
+
+
+def test_a_group_without_a_name_is_not_a_crash(world, monkeypatch):
+    def missing():
+        raise KeyError("no such group")  # a broken user database (e.g. LDAP)
+
+    monkeypatch.setattr(owner, "_login_group", missing)
+    assert owner.main(["kill", "--port", "8287"]) == 3
+    assert world.calls == []
+
+
+def test_unreadable_holder_says_why_and_what_to_do(world, monkeypatch, capsys):
+    world.egid = 1000  # not a group problem: another user holds the port
+    monkeypatch.setattr(owner, "_listening_uids", lambda port: {0}, raising=False)
+    monkeypatch.setattr(owner.os, "getuid", lambda: 1001)
+    for extra in ([], ["--ask"]):
+        assert owner.main(["kill", "--port", "8287", *extra]) == 3
+        out = capsys.readouterr().out
+        assert "uid 0" in out and "you are uid 1001" in out, out
+        assert "sudo ss -ltnp 'sport = :8287'" in out, out

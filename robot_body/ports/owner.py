@@ -54,6 +54,31 @@ def write_new_token(path):
     return token
 
 
+def _listening_uids(port):
+    """The uids that own the listening sockets of `port` (/proc/net/tcp*, readable by anyone)."""
+    uids = set()
+    for name in ("/proc/net/tcp", "/proc/net/tcp6"):  # IPv4 table, then IPv6 table
+        try:
+            with open(name, encoding="ascii") as handle:
+                rows = handle.read().splitlines()[1:]  # first row is the header
+        except OSError:  # table missing (no such family)
+            continue
+        for row in rows:  # columns: local address (1), state (3), uid (7)
+            fields = row.split()
+            if int(fields[1].rsplit(":", 1)[1], 16) == port and fields[3] == "0A":
+                uids.add(int(fields[7]))
+    return uids
+
+
+def _hidden_hint(port):
+    """Why the holder is unreadable and what to do: whose socket it is, how to look and stop."""
+    owners = ", ".join("uid %d" % uid for uid in sorted(_listening_uids(port))) or "unknown"
+    return ("  the socket belongs to %s, you are uid %d (another user, or a container that runs "
+            "as another uid)\n"
+            "  look: sudo ss -ltnp 'sport = :%d'   then stop it: sudo kill <pid>"
+            % (owners, os.getuid(), port))
+
+
 def _listening_inodes(port):
     """Socket inodes listening on TCP `port` (IPv4 and IPv6) from /proc/net/tcp*."""
     inodes = set()  # one socket may be listed once per address family
@@ -258,6 +283,7 @@ def guard_by_port(port, grace=5.0, yes=False):
         print(describe_listener(port, pid))
     if not pids:  # held by a process we cannot read: say so, never kill
         print("port %d is held by a process this user cannot read" % port)
+        print(_hidden_hint(port))
         return 3
     if not _wants_yes(yes):
         if not (sys.stdin.isatty() and sys.stderr.isatty()):  # nobody to ask: never kill
@@ -282,6 +308,7 @@ def kill_by_port(port, grace=5.0, dry_run=False):
         return 0
     if not pids:  # taken, but nobody readable holds it: cannot signal what we cannot see
         print("unknown owner: port %d is taken by a process this user cannot read" % port)
+        print(_hidden_hint(port))
         return 3
     for pid in pids:
         print("listener on port %d: %s" % (port, _describe(pid)))
@@ -318,7 +345,10 @@ def _rerun_as_login_group(port, argv):
     pids, taken = listener_pids(port)
     if pids or not taken:  # readable, or free: nothing to work around
         return None
-    gid, name = _login_group()
+    try:
+        gid, name = _login_group()
+    except KeyError:  # no name for the user or group: keep the plain report
+        return None
     if os.getegid() == gid or not shutil.which("sg"):  # same group: truly another user
         return None
     module = [sys.executable, "-m", "robot_body.ports.owner"]
@@ -338,6 +368,7 @@ def _terminate_command(args):
     report = terminate_by_port(args.port, args.marker, args.dry_run, token=token)
     print(report)  # the one-line report is what make shows
     if report.startswith("unknown owner"):
+        print(_hidden_hint(args.port))
         return 3  # distinct, so make stops before it starts into a port clash
     return 1 if report.startswith("refused") else 0  # a refusal is visible to make
 

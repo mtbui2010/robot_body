@@ -91,3 +91,5 @@ is still restarted silently by its marker/pid logic; only a foreign holder reach
 Linux shows `/proc/<pid>/fd` only when uid and gid both match, so such a shell cannot see your own listeners.
 `kill`, `kill --ask` and `terminate` then run themselves once more under your login group (`sg <group>`, no password)
 and say so in one line. A listener of another user (root) is still reported as `unknown owner` and left alone.
+When it stays unreadable, the tool prints the socket's uid and yours with the `sudo` commands to
+look and stop it. Typical case: your uid is not 1000 while a container process runs as uid 1000.
