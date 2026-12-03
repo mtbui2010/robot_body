@@ -115,13 +115,15 @@ def _check_all(checks):
     return ("finished" if finished else "ready"), ""
 
 
-def wait_ready(checks, timeout):
-    """Poll until every check is ready, one fails, or `timeout` seconds passed."""
+def wait_ready(checks, timeout, stopped=lambda: False):
+    """Poll until every check is ready, one fails, `timeout` seconds passed or `stopped()`."""
     if not checks:  # never claim what was not checked
         return "failed", "this mode declares nothing to check"
     end = time.monotonic() + timeout  # the bounded wait
     while True:
         state, detail = _check_all(checks)
+        if stopped():  # Ctrl-C must not wait for the timeout
+            return "failed", "stopped by the user"
         if state != "waiting":
             return state, detail
         if time.monotonic() >= end:
@@ -171,9 +173,12 @@ class Run:
 
     def say(self, line):
         """Print a line of our own on the screen and in the run log."""
-        print(line, flush=True)  # screen
-        with open(self.args.log, "a", encoding="utf-8") as handle:
-            handle.write(line + "\n")
+        try:  # neither a lost screen nor an unwritable log may end the watch
+            print(line, flush=True)
+            with open(self.args.log, "a", encoding="utf-8") as handle:
+                handle.write(line + "\n")
+        except OSError:
+            return
 
     def timeout(self, spec):  # environment, then the spec, then the default
         return float(os.environ.get("RUN_VERDICT_TIMEOUT") or spec.get("timeout")
@@ -217,17 +222,17 @@ class Run:
             self.relay.pump(0.2)
             spec = self.spec()
             # only a foreground server is probed while the command runs
-            if announced or "after" not in spec or time.monotonic() < next_check:
+            if announced == "running" or "after" not in spec or time.monotonic() < next_check:
                 continue
             next_check = time.monotonic() + 0.5
             # markers of the launch and of the open port
-            self.relay.markers = [spec["after"], spec.get("start", spec["after"])]
+            self.relay.watch_for([spec["after"], spec.get("start", spec["after"])])
             if deadline is None and self.relay.seen:  # the server was launched
                 deadline = time.monotonic() + self.timeout(spec)
             if spec["after"] in self.relay.seen and _check_all(spec["check"])[0] == "ready":
                 self.good("RUNNING", spec)
                 announced = "running"
-            elif deadline and time.monotonic() > deadline:
+            elif announced is None and deadline and time.monotonic() > deadline:
                 self.failed("the server did not answer within %gs (its process is still running; "
                             "stop: %s)" % (self.timeout(spec), spec.get("stop", "Ctrl-C")), spec)
                 announced = "gave up"
@@ -251,7 +256,10 @@ class Run:
         timeout = self.timeout(spec)
         if "after" in spec:  # a foreground server that has returned has little left to wait for
             timeout = min(timeout, FOREGROUND_GONE_TIMEOUT)
-        state, detail = wait_ready(spec["check"], timeout)
+        state, detail = wait_ready(spec["check"], timeout, lambda: self.interrupted)
+        if self.interrupted:
+            self.failed(detail or "stopped by the user", spec, launched=True)
+            return 130
         if state == "failed":
             self.failed(detail, spec, launched=True)
             return 1

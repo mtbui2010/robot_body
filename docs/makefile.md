@@ -170,7 +170,10 @@ FINISHED <robot> <mode>: ...                                               (a on
   then `$(RUN_VERDICT_WRITE)` at the end. Checks: `http URL`, `tcp HOST PORT`, `probe CMD` (0 ready, 3 finished, 2 failed with
   the reason as last line, else not yet). Nothing declared = `FAILED`. The wait is bounded (`timeout`, `RUN_VERDICT_TIMEOUT=<s>`).
 - A server that stays in the foreground adds `start=` (text of the launch) and `after=` (text that says the port is open):
-  `RUNNING` is printed while it runs, and `FAILED` when it ends.
+  `RUNNING` is printed while it runs, and `FAILED` when it ends (also after a stop on purpose). A server slower than
+  `timeout` gets a `FAILED ... still running` line and, if it comes up later, its `RUNNING` line after that.
+- The tool never harms the run it watches: an unwritable or full log is given up, the copied output is limited to 5 MB
+  (the verdict lines are always appended), and Ctrl-C ends the wait for the ports.
 - A mode without a port (a viewer) uses `robot_body/ports/view_probe.sh <pid file> <result json> <log>`: `FINISHED` after the
   last step of a headless one-shot, `RUNNING` only for a window (`--gui`) with its result, else `FAILED` with the last log line.
 - Not wrapped: dry runs, `RUN_VERDICT=0`, several goals at once, a machine without `python3`.

@@ -7,6 +7,7 @@ import subprocess
 import termios
 
 TAIL_BYTES = 20000  # enough to find the reason of a failure
+LOG_LIMIT = 5_000_000  # bytes of output copied into the run log: a server may talk for weeks
 
 
 def _channel(target):
@@ -19,6 +20,17 @@ def _channel(target):
     return read_end, write_end
 
 
+def open_log(path):
+    """An empty run log opened for appending, or None: a log we cannot write must not stop a run."""
+    try:
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        open(path, "wb").close()  # one log per run, overwritten by the next
+        return open(path, "ab")  # appending: the verdict lines written by others stay
+    except OSError as err:
+        print("no run log %s (%s)" % (path, err), flush=True)
+        return None
+
+
 def _same_file(first, second):
     """True when two descriptors point at the same terminal, pipe or file."""
     a, b = os.fstat(first), os.fstat(second)  # stat both sides
@@ -29,6 +41,8 @@ class Relay:
     """The child process of one `make run`; its stdin is ours, its output goes through here."""
 
     def __init__(self, command, env, log_path):
+        self.log = open_log(log_path)  # before the start: nothing may fail once the child runs
+        self.room = LOG_LIMIT  # bytes of output the log still takes
         out_read, out_write = _channel(1)  # stdout first
         self.targets = {out_read: 1}
         err_write = out_write  # one channel keeps the order of the two streams
@@ -39,8 +53,6 @@ class Relay:
         self.process = subprocess.Popen(command, env=env, stdout=out_write, stderr=err_write)
         for descriptor in {out_write, err_write}:  # ours must close, or EOF never comes
             os.close(descriptor)
-        os.makedirs(os.path.dirname(log_path) or ".", exist_ok=True)
-        self.log = open(log_path, "wb")  # one log per run, overwritten by the next
         self.tail = b""  # last bytes seen
         self.seen = set()  # the marker texts that have appeared
         self.markers = []  # texts to watch for
@@ -67,14 +79,39 @@ class Relay:
 
     def _keep(self, target, data):
         """Show `data`, log it, remember its end and note the markers in it."""
-        view = memoryview(data)  # write may be partial
-        while view:
-            view = view[os.write(target, view):]
-        self.log.write(data)  # the same bytes into the run log
-        self.log.flush()
+        self._show(target, data)
+        self._copy(data)
         recent = self.tail[-200:] + data  # a marker may be split over two reads
         self.seen.update(m for m in self.markers if m.encode() in recent)
         self.tail = (self.tail + data)[-TAIL_BYTES:]
+
+    def _show(self, target, data):
+        """Write to our own screen; when that fails the child's output is still drained."""
+        view = memoryview(data)  # write may be partial
+        try:
+            while view:
+                view = view[os.write(target, view):]
+        except OSError:  # screen gone or full: the server must not lose its reader
+            return
+
+    def _copy(self, data):
+        """The same bytes into the run log, up to LOG_LIMIT; a failing log is given up."""
+        if self.log is None or self.room <= 0:
+            return
+        self.room -= len(data)
+        if self.room <= 0:  # say once why the log ends here
+            data += b"\n[run log: further output is no longer copied]\n"
+        try:
+            self.log.write(data)
+            self.log.flush()
+        except OSError:  # disk full or gone
+            self.log = None
+
+    def watch_for(self, markers):
+        """Note these texts from now on, also those already in the kept output."""
+        self.markers = markers
+        # the spec may arrive after the server's first lines
+        self.seen.update(m for m in markers if m.encode() in self.tail)
 
     def text(self):
         """The end of the output as text."""
@@ -88,4 +125,5 @@ class Relay:
         for descriptor in list(self.targets):  # stop listening to the background servers
             os.close(descriptor)
         self.targets = {}
-        self.log.close()
+        if self.log is not None:
+            self.log.close()
