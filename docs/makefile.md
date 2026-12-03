@@ -154,3 +154,24 @@ calls `python -m robot_body.ports.owner kill --port <n> --ask` (needs `PYTHONPAT
 holder is described (pid, user, process, command, docker container), a person at a terminal answers `s`/`y` to stop it or Enter to
 cancel (exit 4), and a script without a terminal never kills (exit 1, prints `make terminate <port>`) unless `YES=1` or `--yes`
 is given. Details: `docs/ports.md`. `make terminate <port>` itself stays unconditional.
+
+## The run verdict (`mk/run_verdict.mk`)
+`make run` ends with one line, and that line is checked, not hoped for:
+```
+RUNNING <robot> <mode>: API http://<host>:<port>, <other ports>, <note>, log <path>, stop: make terminate <ports>
+FAILED <robot> <mode>: <reason>, log <run log>[, server log <path>]        (non-zero exit)
+FINISHED <robot> <mode>: ...                                               (a one-shot that already ended well)
+```
+- The repo's Makefile sets `RUN_ROBOT`, includes this file near the top and puts the rest inside `ifndef RUN_VERDICT_WRAP`.
+  The goal `run` (`RUN_VERDICT_GOALS`) then starts `make run` again under `python -m robot_body.ports.verdict`, so a failure
+  anywhere (a parse-time refusal, an install step, the port guard, a cancel) ends with `FAILED`. Output, prompts and Ctrl-C work
+  as before (a terminal stays a terminal for the inner make); the whole run is copied to `run/last-run-<mode>.log`.
+- The inner make writes what to check: `define RUN_SPEC` (keys `robot mode api also* note line* check* log stop timeout`),
+  then `$(RUN_VERDICT_WRITE)` at the end. Checks: `http URL`, `tcp HOST PORT`, `probe CMD` (0 ready, 3 finished, 2 failed with
+  the reason as last line, else not yet). Nothing declared = `FAILED`. The wait is bounded (`timeout`, `RUN_VERDICT_TIMEOUT=<s>`).
+- A server that stays in the foreground adds `start=` (text of the launch) and `after=` (text that says the port is open):
+  `RUNNING` is printed while it runs, and `FAILED` when it ends.
+- A mode without a port (a viewer) uses `robot_body/ports/view_probe.sh <pid file> <result json> <log>`: `FINISHED` after the
+  last step of a headless one-shot, `RUNNING` only for a window (`--gui`) with its result, else `FAILED` with the last log line.
+- Not wrapped: dry runs, `RUN_VERDICT=0`, several goals at once, a machine without `python3`.
+- After a `FAILED` line GNU make still prints its own `make: *** [...] Error <n>` line; it cannot be switched off.
