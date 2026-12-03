@@ -4,6 +4,7 @@ import os
 import secrets
 import signal
 import sys
+import time
 
 LAUNCH_KEY = "ROBOT_BODY_LAUNCH"  # env name of the per-launch secret handed to the sim
 
@@ -143,6 +144,67 @@ def terminate_by_port(port, marker, dry_run=False, lookup=lookup_listener, token
     return "stopped pid %d on port %d" % (pid, port)
 
 
+def _describe(pid):
+    """`pid N: command line`, shortened to keep one line per listener readable."""
+    text = " ".join(process_argv(pid)) or "(command line unreadable)"
+    return "pid %d: %s" % (pid, text if len(text) <= 80 else text[:77] + "...")
+
+
+def _wait_until_free(port, grace):
+    """Poll until nothing listens on `port` or `grace` seconds passed; True when it is free."""
+    end = time.monotonic() + grace
+    while _listening_inodes(port):  # still a listener
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.05)
+    return True
+
+
+def _signal_all(pids, sig, port):
+    """Send `sig` to each pid; returns one message per pid that could not be signalled."""
+    failed = []
+    for pid in pids:
+        try:
+            os.kill(pid, sig)
+        except ProcessLookupError:  # exited meanwhile: that is what we wanted
+            continue
+        except OSError as err:  # not ours to signal (other user, root): no sudo, no fallback
+            failed.append("cannot signal pid %d on port %d (%s)" % (pid, port, err))
+    return failed
+
+
+def kill_by_port(port, grace=5.0, dry_run=False):
+    """Stop whatever listens on TCP `port` (no marker check: the owner's explicit rule).
+    SIGTERM, wait up to `grace` seconds, then SIGKILL the survivors. Prints what it does;
+    returns 0 = nothing left listening, 1 = a listener survived or could not be signalled,
+    3 = a listener whose owner cannot be read."""
+    pids, taken = listener_pids(port)  # the readable holders, and whether anything listens
+    if not taken:  # a free port is not an error
+        print("nothing listening on port %d" % port)
+        return 0
+    if not pids:  # taken, but nobody readable holds it: cannot signal what we cannot see
+        print("unknown owner: port %d is taken by a process this user cannot read" % port)
+        return 3
+    for pid in pids:
+        print("listener on port %d: %s" % (port, _describe(pid)))
+    if dry_run:  # report only: nothing is sent
+        print("would send SIGTERM, then SIGKILL after %gs, to pids %s" % (grace, pids))
+        return 0
+    problems = _signal_all(pids, signal.SIGTERM, port)  # polite stop first
+    if not _wait_until_free(port, grace):  # some listener ignored SIGTERM
+        survivors = listener_pids(port)[0]
+        print("still listening after %gs: SIGKILL to pids %s" % (grace, survivors))
+        problems += _signal_all(survivors, signal.SIGKILL, port)
+        _wait_until_free(port, 2.0)  # SIGKILL is not instant: give the kernel a moment
+    for problem in problems:
+        print(problem)
+    if _listening_inodes(port):  # something is still there
+        print("port %d is still in use" % port)
+        return 1
+    print("port %d is free" % port)
+    return 0
+
+
 def _terminate_command(args):
     """`terminate`: print the report; 1 = refused, 3 = port taken by an unreadable owner."""
     token = None
@@ -157,16 +219,22 @@ def _terminate_command(args):
 
 def main(argv=None):
     """Entry used by mk/sim_ctl.mk: `terminate --port N --marker M [--token-file F] [--dry-run]`,
+    or `kill --port N [--grace S] [--dry-run]` (any listener: SIGTERM, then SIGKILL),
     or `newtoken --file F` (prints nothing; the token goes to the file only)."""
     # two actions share one parser; each checks its own required options below
     parser = argparse.ArgumentParser(prog="python -m robot_body.ports.owner")
-    parser.add_argument("action", choices=["terminate", "newtoken"])
+    parser.add_argument("action", choices=["terminate", "newtoken", "kill"])
     parser.add_argument("--port", type=int)
     parser.add_argument("--marker")
     parser.add_argument("--token-file")
     parser.add_argument("--file")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--grace", type=float, default=5.0)  # seconds before SIGKILL (kill only)
     args = parser.parse_args(argv)
+    if args.action == "kill":  # any listener, no marker: what `make terminate PORT=n` runs
+        if args.port is None:
+            parser.error("kill needs --port")
+        return kill_by_port(args.port, args.grace, args.dry_run)
     if args.action == "newtoken":  # the token goes to the file only, never to the terminal
         if not args.file:
             parser.error("newtoken needs --file")
