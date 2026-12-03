@@ -146,7 +146,7 @@ def terminate_by_port(port, marker, dry_run=False, lookup=lookup_listener, token
 
 def _describe(pid):
     """`pid N: command line`, shortened to keep one line per listener readable."""
-    text = " ".join(process_argv(pid)) or "(command line unreadable)"
+    text = " ".join(" ".join(process_argv(pid)).split()) or "(command line unreadable)"  # one line
     return "pid %d: %s" % (pid, text if len(text) <= 80 else text[:77] + "...")
 
 

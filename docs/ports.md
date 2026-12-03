@@ -26,11 +26,17 @@ Slot 10 is refused: the ROS domain would pass 232. The robot repo's profile says
 - `python -m robot_body.ports check [--assign NAME=SLOT]... [--robot-file profile.yaml]...` exits 1 on a clash
   (two robots on one slot, bad slot, or a formula value reused).
 
-## Terminate by port (never kill what is not ours)
+## Terminate by port: `terminate` (ours only, used by `run`) and `kill` (any listener, `make terminate`)
 `robot_body/ports/owner.py`:
 - `may_terminate(cmdline, marker)` is the pure decision: true only if `marker` is exactly one element of
   `cmdline` (argv followed by `KEY=value` env entries). A substring, an empty marker, an empty or non-list
   command line all give False.
+- `python -m robot_body.ports.owner kill --port P [--grace S] [--dry-run]` is what `make terminate PORT=P` runs. It stops WHATEVER
+  listens on P: no marker, no token (the owner's explicit decision; `run` never uses it). It prints one line per listener, sends
+  SIGTERM, waits up to S seconds (default 5) for the port to close, then SIGKILLs the survivors. Exit 0 = nothing listened or the
+  port is free at the end; 1 = a listener survived or could not be signalled (another user or root: no sudo, no docker fallback);
+  3 = the port is taken by a process whose /proc entries are unreadable. `--dry-run` prints what it would send and sends nothing.
+  A process started with `docker exec` in a host-network container is visible on the host and is found like any other.
 - `listener_pids(port)`, `process_argv(pid)`, `process_environ(pid)` are the `/proc` building blocks (public, so a robot repo with its
   own stop policy reuses them instead of copying the scan).
 - `python -m robot_body.ports.owner terminate --port P --marker M [--dry-run]` finds the listener through
@@ -43,7 +49,7 @@ Slot 10 is refused: the ROS domain would pass 232. The robot repo's profile says
   and hands it to the sim as `ROBOT_BODY_LAUNCH=<token>`; `terminate --token-file F` stops only a listener that carries
   the marker AND that token in its own environment. A missing or empty token file means nothing is ours.
 - A port that is taken by a process this user cannot read (another user, root, a proxy) is reported as
-  `unknown owner` with exit code 3, never as "nothing listening"; `make terminate` stops there. A refusal is exit 1.
+  `unknown owner` with exit code 3, never as "nothing listening"; the restart step of `run` stops there. A refusal is exit 1.
   A `kill` that is not permitted is reported as `refused`, not raised.
 - A sim started with `docker exec -d` runs as root in its container, so the host cannot read its environment. The robot
   repo then sets `TERMINATE_PREFIX='docker exec $(SIM_CONTAINER)'` so that `terminate` runs inside the container
@@ -56,7 +62,7 @@ Included or used with `-f` by a robot repo. The robot repo owns the container an
 | Target | Does |
 |---|---|
 | `run` | `terminate`, then `ensure`, then `start` (in this order) |
-| `terminate` | stop the listener on the API port if it carries our marker |
+| `terminate` | stop the listener on the API port if it carries our marker (the restart step of `run`; the shared `make terminate PORT=n` is separate, see docs/makefile.md) |
 | `ensure` | check the container runs (it is brought up by the robot repo, not here) |
 | `start` | `docker exec -d` the sim with the marker and the ROS domain |
 | `status` / `logs` | `docker ps` / `docker logs` for `SIM_CONTAINER` |

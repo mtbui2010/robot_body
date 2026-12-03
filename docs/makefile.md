@@ -8,11 +8,17 @@ then answers to the same commands. A toy robot that uses it is in `tests/fixture
 
 | Command | Does |
 |---|---|
-| `make run` / `terminate` / `status` / `logs` | the REAL robot: runs the repo's `REAL_RUN` / `REAL_TERMINATE` / `REAL_STATUS` / `REAL_LOGS` |
-| `make run SIM=<mode>` (and the other three) | the simulator of that mode; `<mode>` is one of `SIM_MODES` |
-| `make sim` / `sim-terminate` / `sim-status` / `sim-logs` | the same four commands with `SIM=$(SIM_DEFAULT)` unless `SIM` is given |
+| `make terminate PORT=<n>` (alias `sim-terminate`) | stop WHATEVER listens on TCP port `<n>` on this host; see "terminate" below |
+| `make run` / `status` / `logs` | the REAL robot: runs the repo's `REAL_RUN` / `REAL_STATUS` / `REAL_LOGS` |
+| `make run SIM=<mode>` (and `status`, `logs`) | the simulator of that mode; `<mode>` is one of `SIM_MODES` |
+| `make sim` / `sim-status` / `sim-logs` | the same three commands with `SIM=$(SIM_DEFAULT)` unless `SIM` is given |
 
 Rules:
+- `make terminate PORT=<n>` is one command for every robot, mode and distro. PORT has NO default: without it make prints
+  `terminate: PORT is required ...` and exits 2, nothing is stopped. It ignores `SIM`, `ROS_DISTRO` and `REAL_TERMINATE`, needs no
+  launcher and no container tool, and runs `python -m robot_body.ports.owner kill --port <n>` (SIGTERM, SIGKILL after 5 s).
+  It DELIBERATELY does not check marker or token: it stops whatever listens on that port, by the owner's decision. Take care
+  with the port number (the real robot has its own port). `run` keeps its own safe restart (ours only) and never calls it.
 - A sim starts only with an explicit `SIM=<mode>` or a `sim*` goal. `ROS_DISTRO` never implies a sim.
 - No `SIM` and no hook for the goal: make stops while it reads the Makefile, before any recipe, with
   `real robot: no launcher wired yet (needs robot_body HardwareBackend transport); use SIM=<m1|m2|...> or make sim`
@@ -26,8 +32,8 @@ Rules:
   `unknown ROS_DISTRO=x: valid: <ROS_DISTROS>`; that check applies only to the goals of the table, so `make help` works.
 - A container sim (the default kind) is `terminate by port, ours only -> ensure the container -> start`, from `mk/sim_ctl.mk`.
   The API port, ROS domain and slot come from the profile through `robot_body.ports`. If the port is held by a process that
-  does not carry our marker and launch token (for example the real robot on 8200), `terminate` reports `refused`,
-  the command fails and nothing else runs. A foreign process is never terminated.
+  does not carry our marker and launch token (for example the real robot on 8200), the restart step of `run` reports `refused`,
+  the command fails and nothing else runs. `run` never terminates a foreign process.
 
 ## Variables the robot repo sets (before the include)
 
@@ -40,7 +46,7 @@ Rules:
 | `PROFILE_FILE` or `SLOT` | one of them | slot of the robot (profile `ports.slot`, or a number); default slot 0 |
 | `SIM_DEFAULT` | no | the mode of `make sim` (default `mujoco`) |
 | `SIM_OWN_MODES` | no | modes that bring their own targets `run-<mode>`, `terminate-<mode>`, `status-<mode>`, `logs-<mode>`; no container needed |
-| `REAL_RUN`, `REAL_TERMINATE`, `REAL_STATUS`, `REAL_LOGS` | no | commands of the real robot (unset: refused as above) |
+| `REAL_RUN`, `REAL_STATUS`, `REAL_LOGS` | no | commands of the real robot (unset: refused as above). `REAL_TERMINATE` is no longer read: `make terminate PORT=<n>` replaces it (a repo that still sets it is not broken) |
 | `ROS_DISTRO` / `ROS_DISTROS` | no | default `humble` / valid `humble jazzy` |
 | `PY`, `DOCKER`, `RUN_PORT`, `ROS_DOMAIN`, `TERMINATE_PREFIX`, `LOG_LINES` | no | see `mk/sim_ctl.mk`; `DOCKER=echo` makes a dry test |
 | `ROBOT_BODY_DIR` | no | how a robot repo finds `robot_body` (the include path is `$(ROBOT_BODY_DIR)/mk/robot.mk`). `robot.mk` never reads or sets it, and never touches the repo's own `BODY_DIR` (`sim_ctl.mk` uses a private `SIM_CTL_BODY_DIR`) |
@@ -61,7 +67,6 @@ SIM_CMD_mujoco = toy-serve --mode mujoco       # started in the container by sim
 SIM_CMD_issac  = toy-serve --mode issac
 SIM_OWN_MODES  = symbolic                      # host process: the repo writes run-symbolic ... itself
 REAL_RUN       = ./real/launch.sh start        # later, when the HardwareBackend transport exists
-REAL_TERMINATE = ./real/launch.sh stop
 include $(ROBOT_BODY_DIR)/mk/robot.mk
 ```
 Extra build targets (images, installs) stay in the repo's own `mk/<mode>.mk`; those files may use `IS_RUNNING` and `SIM_GUARDED`.
